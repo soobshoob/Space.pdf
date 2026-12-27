@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.9';
+const VERSION = '0.10';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -523,7 +523,7 @@ function bar() {
       + sep + tb('undo', D.undo, t.undo) + '</div>';
   }
   $('#barwrap').innerHTML = sub + `<div class="g bar" id="bar"><span class="grip" title="${t.grip}"><svg width="6" height="18" viewBox="0 0 6 18" fill="currentColor" aria-hidden="true"><circle cx="1.500" cy="3" r="1.300"/><circle cx="4.500" cy="3" r="1.300"/><circle cx="1.500" cy="9" r="1.300"/><circle cx="4.500" cy="9" r="1.300"/><circle cx="1.500" cy="15" r="1.300"/><circle cx="4.500" cy="15" r="1.300"/></svg></span>`
-    + (doc?.view ? `<i class="tag ${doc.view}">${TAG[doc.view]}</i><span class="ro">${t.viewOnly}</span><button class="btn quiet" data-a="do:saveas">${t.c.savepdf}</button>` : [['select', D.sel], ['text', D.text], ['marker', D.mark], ['pen', D.pen], ['note', D.note], ['sign', D.sign]].map(([k, d]) => tb('tool:' + k, d, t.tools[k], tool === k ? 'on' : '')).join('')) + sep + tb('cmd', D.find, t.all) + tb('zen', zen ? D.unfull : D.full, zen ? t.zenExit : t.zen) + '</div>';
+    + (doc?.view ? `<i class="tag ${doc.view}">${TAG[doc.view]}</i><span class="ro">${t.viewOnly}</span><button class="btn quiet" data-a="do:saveas">${t.c.savepdf}</button>${can('exact') ? `<button class="btn quiet" data-a="do:exact" title="${esc(doc.own ? t.exactT : t.quickT)}">${label('exact')}</button>` : ''}` : [['select', D.sel], ['text', D.text], ['marker', D.mark], ['pen', D.pen], ['note', D.note], ['sign', D.sign]].map(([k, d]) => tb('tool:' + k, d, t.tools[k], tool === k ? 'on' : '')).join('')) + sep + tb('cmd', D.find, t.all) + tb('zen', zen ? D.unfull : D.full, zen ? t.zenExit : t.zen) + '</div>';
   Glass(document);
   scroll.style.cursor = erase ? 'cell' : { pen: 'crosshair', marker: 'text', text: 'text', note: 'copy' }[tool] || '';
 }
@@ -648,7 +648,7 @@ function navList(follow) {
 /* ---------- команды ---------- */
 let ci = 0, cl = [];
 const COMMANDS = [
-  ['file', [['open', D.file, 'Ctrl O'], ['lib', D.lib], ['save', D.save, 'Ctrl S'], ['saveas', D.save, 'Ctrl Shift S'], ['word', D.out, '', 'word docx export convert експорт конвертувати ворд'], ['txt', D.out, '', 'txt text export експорт'], ['print', D.print, 'Ctrl P', 'друкувати'], ['image', D.img, '', 'png сторінку page'], ['images', D.out, '', 'picture extract витягти ілюстрацію картинку']]],
+  ['file', [['open', D.file, 'Ctrl O'], ['lib', D.lib], ['save', D.save, 'Ctrl S'], ['saveas', D.save, 'Ctrl Shift S'], ['word', D.out, '', 'word docx export convert експорт конвертувати ворд'], ['txt', D.out, '', 'txt text export експорт'], ['print', D.print, 'Ctrl P', 'друкувати'], ['exact', D.view, '', 'office word powerpoint точний вигляд exact швидкий quick'], ['image', D.img, '', 'png сторінку page'], ['images', D.out, '', 'picture extract витягти ілюстрацію картинку']]],
   ['edit', [['undo', D.undo, 'Ctrl Z'], ['redo', D.redo, 'Ctrl Y'], ['text', D.text, '', 'add text додати текст шрифт font'], ['marker', D.mark, '', 'highlight виділити'], ['pen', D.pen, '', 'shapes'], ['note', D.note], ['sign', D.sign, '', 'підпис'], ['eraser', D.erase], ['picture', D.img, '', 'image photo картинка ілюстрація']]],
   ['pages', [['order', D.pages, '', 'reorder thumbnails'], ['merge', D.merge, '', 'об’єднати merge'], ['extract', D.out, '', 'split розділити'], ['delete', D.trash], ['rotate', D.rot], ['insert', D.plus]]],
   ['nav', [['goto', D.goto, 'Ctrl G', 'go to goto до на'], ['find', D.find, 'Ctrl F', 'search пошук'], ['contents', D.list, '', 'outline закладки'], ['back', D.back, 'Alt ←'], ['fwd', D.fwd, 'Alt →'], ['first', D.up, 'Ctrl Home'], ['last', D.down, 'Ctrl End']]],
@@ -657,10 +657,12 @@ const COMMANDS = [
 ];
 /** Чего нет у файла, который открыт только для просмотра. */
 const EDITS = new Set(['save', 'undo', 'redo', 'text', 'marker', 'pen', 'note', 'sign', 'eraser', 'picture', 'order', 'merge', 'delete', 'rotate', 'insert']);
-const can = k => !doc?.view || !(EDITS.has(k) || k === doc.view);
+/** Точный вид есть только у файлов, которые программа рисует сама: остальные и так готовит Office. */
+const OWN = /\.(docx|docm|dotx|pptx|pptm|ppsx)$/i;
+const can = k => k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
 const NEXT = { bottom: 'left', left: 'top', top: 'right', right: 'bottom' };
 /** Название команды говорит, что случится сейчас, а не как она называется вообще. */
-const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
+const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'exact' && doc && !doc.own ? t.c.quick : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
 const tick = k => k === cfg.arr ? '✓' : '';
 const menus = () => COMMANDS.map(([g, items]) => [g, items.filter(([k]) => can(k))]).filter(x => x[1].length).map(([g, items]) => `<div class="mi"><button class="mt" aria-haspopup="true">${t.g[g]}</button><div class="ddw"><div class="dd g thick">${items.map(([k, d, hint = '']) => `<button class="row" data-a="do:${k}">${ic(d)}<span>${esc(label(k))}</span><em>${hint || tick(k)}</em></button>`).join('')}</div></div></div>`).join('') + tb('do:cmd', D.find, t.all) + tb('do:zen', D.full, t.c.zen);
 const VERB = { delete: 'delete|видалити', extract: 'extract|витягти', rotate: 'rotate|повернути', print: 'print|друк|друкувати' };
@@ -690,7 +692,7 @@ function setArr(a) {
 const setTool = k => { if (doc?.view && k !== 'select') return say(t.viewOnly); sel = null; picked = null; erase = false; if (k === 'sign') { signBox(); return; } tool = k; hidden = false; chrome(); repaint(); };
 const act = {
   async open() { if (!await safe()) return; const l = await win('pick', {}); if (l?.[0]) open(l[0]); },
-  save: () => save(), saveas: () => save(true), print: l => print(l), word: () => turn2('docx'), txt: () => turn2('txt'),
+  save: () => save(), exact: () => exact(), saveas: () => save(true), print: l => print(l), word: () => turn2('docx'), txt: () => turn2('txt'),
   async image(i) { if (i == null) i = pages.findIndex(p => p.uid === pgSel?.u); if (i < 0) return say(t.pickPage); const f = await win('target', { ext: 'png', name: base() + ' ' + (i + 1) + '.png' }); if (f) api('png', { path: f, page: wire(pages[i]) }).then(() => say(t.saved), fail); },
   goto: () => show('cmd', cfg.lang === 'en' ? 'to ' : 'до '), find: () => show('find'), contents: () => { tab = 'contents'; show('nav'); }, order: () => { tab = 'pages'; show('nav'); },
   back: () => hop(true), fwd: () => hop(false), first: () => goTo(0), last: () => goTo(pages.length - 1),
@@ -730,6 +732,14 @@ async function open(path, password) {
   // Если за время подготовки открыли другой файл, первый уже не нужен.
   try { const r = await (kindName(path) === 'pdf' ? api('open', { path, password }) : track('open', { path }, path.split(/[\\/]/).pop())); if (n === openN) shown(r, password); else api('close', { id: r.id }); } catch (e) { if (e === 'cancel') { if (n === openN && !doc) show(null); } else if (n === openN) broken(e, path, password); }
 }
+/** Тот же файл, подготовленный самим Office, и обратно. Место в документе сохраняется. */
+async function exact() {
+  const d = doc, n = ++openN, i = cur, h = pages.length > i ? dims(pages[i])[1] : 1, f = (cam().y - L.y[i]) / h, z = Z, x = cam().x;
+  try {
+    const r = await track('open', { path: d.path, exact: !!d.own }, d.name); if (n !== openN || doc !== d) return api('close', { id: r.id });
+    shown(r); const k = Math.min(i, pages.length - 1); calm = -1; setCam({ x, y: L.y[k] + f * dims(pages[k])[1], z });
+  } catch (e) { if (e !== 'cancel' && n === openN) fail(e); }
+}
 function broken(e, path, password) {
   if (e !== 'password') { forget(path); if (!doc) show(null); return fail(e); }
   show('box', `<b>${password ? t.passBad : t.pass}</b><input type="password" id="pw" aria-label="${t.pass}"><div class="fl"><button class="btn quiet" data-a="shut">${t.cancel}</button><button class="btn solid" data-a="pw">${t.ok}</button></div>`);
@@ -739,7 +749,7 @@ function shown(r, password) {
   findN++; // поиск по прежнему документу больше не нужен
   const old = new Set(pages.map(p => p.doc)); if (doc) old.add(doc.id);
   nodes.forEach(n => { n.dead = true; n.el.remove(); }); nodes.clear(); jobs = []; links.clear(); texts.clear(); pics.clear(); pgSel = pic = clip = null;
-  doc = { id: r.id, name: r.name, path: r.path, view: r.view, password, count: r.sizes.length }; pages = saved = load(r); undo = []; redo = []; places = []; ahead = []; outline = []; secs = []; sel = picked = noteOpen = null; hits = { q: '', list: [], at: -1 }; cur = 0; tool = 'select'; erase = false; zen = hidden = false;
+  doc = { id: r.id, name: r.name, path: r.path, view: r.view, own: r.own, password, count: r.sizes.length }; pages = saved = load(r); undo = []; redo = []; places = []; ahead = []; outline = []; secs = []; sel = picked = noteOpen = null; hits = { q: '', list: [], at: -1 }; cur = 0; tool = 'select'; erase = false; zen = hidden = false;
   old.forEach(id => id && api('close', { id }));
   // Документ открывается так, как его оставили: страница, масштаб и раскладка.
   const rec = store.get('recent', []).find(x => x.path === r.path), i = rec ? Math.min(rec.page, pages.length - 1) : 0, v = rec?.view;

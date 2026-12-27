@@ -1,9 +1,18 @@
 //! Общий вход в ядро: им пользуются и окно программы, и тестовый сервер.
+pub mod chart;
 pub mod docx;
+pub mod emf;
+pub mod paint;
+pub mod xml;
 pub mod engine;
+pub mod math;
 pub mod office;
+pub mod pptx;
 pub mod progress;
+pub mod shapes;
 pub mod sheet;
+pub mod text;
+pub mod word;
 mod pdfium;
 
 use engine::{Engine, PageRef, Tile};
@@ -36,9 +45,9 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
             if !src.exists() { return Err("missing".into()) }
             // Файл Office сначала превращается в страницы; ядро в это время свободно и рисует открытый документ.
             let Some(kind) = office::kind(&src) else { return core()?.open(path, a["password"].as_str(), a["raw"].as_bool().unwrap_or(false)) };
-            let ready = office::view(&src, job)?;
+            let (ready, own) = office::view(&src, job, a["exact"].as_bool().unwrap_or(false))?;
             let mut r = core()?.open(&ready.display().to_string(), None, true)?;
-            r["path"] = json!(path); r["name"] = json!(src.file_name().map(|n| n.to_string_lossy().into_owned())); r["view"] = json!(kind);
+            r["path"] = json!(path); r["name"] = json!(src.file_name().map(|n| n.to_string_lossy().into_owned())); r["view"] = json!(kind); r["own"] = json!(own);
             // Листы книги: на какой странице начинается каждый и как он называется.
             if kind == "sheet" { let o = core()?.outline(r["id"].as_u64().unwrap_or(0) as u32)?; r["tops"] = Value::Object(o.as_array().into_iter().flatten().filter_map(|x| Some((x["page"].as_i64()?.to_string(), x["t"].clone()))).collect()); }
             Ok(r)

@@ -1,11 +1,14 @@
-//! Просмотр Word, Excel и презентаций. Экспорт сюда не заходит: его целиком делает docx.rs. Таблицы рисуются сами (sheet.rs), страницы Word и слайды готовит
-//! установленный Microsoft Office или LibreOffice: так вид совпадает с настоящим. Готовый вид лежит в кэше.
+//! Просмотр Word, Excel и презентаций. Экспорт сюда не заходит: его целиком делает docx.rs. Всё современное рисуется само: таблицы (sheet.rs), Word (word.rs),
+//! презентации (pptx.rs). Microsoft Office или LibreOffice нужны только для старых форматов и для кнопки «Точный вид». Готовый вид лежит в кэше.
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const WORD: &[&str] = &["docx", "docm", "doc", "dotx", "rtf", "odt"];
 pub const SHEET: &[&str] = &["xlsx", "xlsm", "xltx", "xls", "xlsb", "ods", "csv", "tsv"];
 pub const SLIDES: &[&str] = &["pptx", "pptm", "ppsx", "ppt", "pps", "odp"];
+
+/// Форматы, которые программа показывает без Office.
+pub const OWN: &[&str] = &["docx", "docm", "dotx", "pptx", "pptm", "ppsx"];
 
 pub fn ext(p: &Path) -> String { p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default() }
 /// Вид документа: word, sheet, slides или ничего, если это не файл Office.
@@ -16,11 +19,11 @@ pub fn kind(p: &Path) -> Option<&'static str> {
 
 fn cache() -> PathBuf { std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Space-pdf-view") }
 /// Имя в кэше зависит от пути, размера и времени изменения: исправленный файл готовится заново.
-fn slot(p: &Path, to: &str) -> Result<PathBuf, String> {
+fn slot(p: &Path, to: &str, own: bool) -> Result<PathBuf, String> {
     let m = std::fs::metadata(p).map_err(|e| e.to_string())?;
     let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
     let mut h: u64 = 0xcbf29ce484222325;
-    for b in format!("{}|{}|{t}|{}", p.display(), m.len(), if kind(p) == Some("sheet") { "sheet2" } else { "office1" }).bytes() { h = (h ^ b as u64).wrapping_mul(0x100000001b3) }
+    for b in format!("{}|{}|{t}|{}", p.display(), m.len(), if own { concat!("own", env!("CARGO_PKG_VERSION")) } else if kind(p) == Some("sheet") { "sheet2" } else { "office1" }).bytes() { h = (h ^ b as u64).wrapping_mul(0x100000001b3) }
     let dir = cache(); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join(format!("{h:016x}.{to}")))
 }
@@ -30,21 +33,34 @@ pub fn tidy() {
     for e in std::fs::read_dir(cache()).into_iter().flatten().flatten() { if e.metadata().ok().and_then(|m| m.accessed().or(m.modified()).ok()).and_then(|t| t.elapsed().ok()).is_some_and(|a| a > old) { let _ = std::fs::remove_file(e.path()); } }
 }
 
-/// Готовит PDF для просмотра и возвращает его путь.
-pub fn view(p: &Path, job: u64) -> Result<PathBuf, String> { let r = ready(p, job); crate::progress::done(job); r }
-fn ready(p: &Path, job: u64) -> Result<PathBuf, String> {
-    let out = slot(p, "pdf")?;
-    if out.metadata().is_ok_and(|m| m.len() > 100) { return Ok(out) }
+/// Готовит PDF для просмотра. Возвращает его путь и то, нарисован ли он самой программой. `exact` просит вид от Office.
+pub fn view(p: &Path, job: u64, exact: bool) -> Result<(PathBuf, bool), String> { let r = ready(p, job, exact); crate::progress::done(job); r }
+fn ready(p: &Path, job: u64, exact: bool) -> Result<(PathBuf, bool), String> {
+    let done = |f: &Path| f.metadata().is_ok_and(|m| m.len() > 100);
+    if !exact && OWN.contains(&ext(p).as_str()) {
+        let out = slot(p, "pdf", true)?; if done(&out) { return Ok((out, true)) }
+        match own(p, job) { Ok(b) => { let part = out.with_extension(format!("{}.{job}.part", std::process::id())); std::fs::write(&part, b).map_err(|e| e.to_string())?; std::fs::rename(&part, &out).map_err(|e| e.to_string())?; return Ok((out, true)) } Err(e) if e == "cancel" => return Err(e), Err(e) => log(&format!("own {}: {e}", ext(p))) }
+    }
+    let out = slot(p, "pdf", false)?;
+    if done(&out) { return Ok((out, false)) }
     let part = out.with_extension(format!("{}.part.pdf", std::process::id()));
     if kind(p) == Some("sheet") {
         let e = ext(p);
-        let src = if ["xlsx", "xlsm", "xltx", "csv", "tsv"].contains(&e.as_str()) { p.to_path_buf() } else { let x = slot(p, "xlsx")?; if !x.exists() { convert(p, &x, "xlsx", job)? } x };
+        let src = if ["xlsx", "xlsm", "xltx", "csv", "tsv"].contains(&e.as_str()) { p.to_path_buf() } else { let x = slot(p, "xlsx", false)?; if !x.exists() { convert(p, &x, "xlsx", job)? } x };
         // Книгу, открытую сейчас в Excel, можно читать: Excel запрещает только запись.
         let data = std::fs::read(&src).map_err(|e| e.to_string())?;
         std::fs::write(&part, crate::sheet::to_pdf(data, &ext(&src))?).map_err(|e| e.to_string())?;
     } else { convert(p, &part, "pdf", job)? }
     std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
-    Ok(out)
+    Ok((out, false))
+}
+/// Свой показ. Если разметка файла окажется неожиданной и показ сорвётся, программа не падает, а просит Office.
+fn own(p: &Path, job: u64) -> Result<Vec<u8>, String> {
+    let data = std::fs::read(p).map_err(|e| e.to_string())?; let slides = kind(p) == Some("slides"); let t = std::time::Instant::now();
+    let mut step = |k: usize, n: usize| crate::progress::set(job, "convert", k, n);
+    // Отдельный поток с большим стеком: таблицы и группы фигур бывают вложены глубоко.
+    let r = std::thread::scope(|s| std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || if slides { crate::pptx::to_pdf(data, &mut step) } else { crate::word::to_pdf(data, &mut step) }).map_err(|e| e.to_string())?.join().unwrap_or_else(|_| Err("own".into())))?;
+    log(&format!("own {}: {} ms, {} KB", ext(p), t.elapsed().as_millis(), r.len() / 1024)); Ok(r)
 }
 
 /// Преобразование чужими руками: сначала Microsoft Office, потом LibreOffice.
@@ -60,7 +76,6 @@ fn convert(src: &Path, out: &Path, to: &'static str, job: u64) -> Result<(), Str
 }
 static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Сколько заняла каждая стадия: по этим строкам видно, что именно тормозит.
-#[cfg(windows)]
 fn log(line: &str) { use std::io::Write; let p = cache().join("log.txt"); if p.metadata().is_ok_and(|m| m.len() > 200_000) { let _ = std::fs::remove_file(&p); } if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) { let _ = writeln!(f, "{line}"); } }
 
 fn libre(src: &Path, out: &Path, to: &str) -> Result<(), String> {

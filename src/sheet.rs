@@ -258,9 +258,13 @@ impl Fonts {
     pub fn hex(&mut self, f: usize, s: &str) -> String { let mut o = String::with_capacity(s.len() * 4 + 2); o.push('<'); for c in s.chars() { let g = self.glyph(f, c).unwrap_or((0, 0.5)); self.list[f].used.entry(g.0).or_insert((c, g.1)); o.push_str(&format!("{:04X}", g.0)) } o.push('>'); o }
 }
 pub struct Pdf { objs: Vec<Vec<u8>> }
+/// Размер, число цветов и метка Adobe из заголовка JPEG.
+fn jpeg(d: &[u8]) -> Option<(u32, u32, u8, bool)> { if !d.starts_with(&[0xff, 0xd8]) { return None } let (mut i, mut adobe) = (2, false); while i + 9 < d.len() { if d[i] != 0xff { i += 1; continue } let m = d[i + 1]; if m == 0xff || m == 0 || (0xd0..=0xd9).contains(&m) { i += if m == 0xff { 1 } else { 2 }; continue } let n = (d[i + 2] as usize) << 8 | d[i + 3] as usize; if m == 0xee && d[i + 4..].starts_with(b"Adobe") { adobe = true } if matches!(m, 0xc0..=0xc2) { let g = |k: usize| (d[i + k] as u32) << 8 | d[i + k + 1] as u32; let c = d[i + 9]; return (d[i + 4] == 8 && matches!(c, 1 | 3 | 4) && g(5) > 0 && g(7) > 0).then(|| (g(7), g(5), c, adobe)) } if m == 0xda { return None } i += 2 + n } None }
 impl Pdf {
     pub fn new() -> Self { Pdf { objs: vec![] } }
     pub fn add(&mut self, b: impl Into<Vec<u8>>) -> usize { self.objs.push(b.into()); self.objs.len() }
+    pub fn len(&self) -> usize { self.objs.len() }
+    pub fn set(&mut self, id: usize, b: String) { self.objs[id - 1] = b.into_bytes() }
     pub fn stream(&mut self, dict: &str, data: &[u8]) -> usize {
         let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast()); z.write_all(data).unwrap(); let z = z.finish().unwrap();
         let mut o = format!("<<{dict}/Filter/FlateDecode/Length {}>>stream\n", z.len()).into_bytes(); o.extend(z); o.extend(b"\nendstream"); self.add(o)
@@ -277,8 +281,9 @@ impl Pdf {
         self.add(format!("<</Type/Font/Subtype/Type0/BaseFont/SpaceFont/Encoding/Identity-H/DescendantFonts[{cid} 0 R]/ToUnicode {tu} 0 R>>"))
     }
     pub fn image(&mut self, data: &[u8]) -> Option<usize> {
+        // JPEG идёт в PDF как есть: без распаковки и без потерь.
+        if let Some((w, h, n, adobe)) = jpeg(data) { let mut b = format!("<</Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace/{}/BitsPerComponent 8{}/Filter/DCTDecode/Length {}>>stream\n", match n { 1 => "DeviceGray", 4 => "DeviceCMYK", _ => "DeviceRGB" }, if n == 4 && adobe { "/Decode[1 0 1 0 1 0 1 0]" } else { "" }, data.len()).into_bytes(); b.extend(data); b.extend(b"\nendstream"); return Some(self.add(b)) }
         let im = image::load_from_memory(data).ok()?; let im = if im.width().max(im.height()) > 2400 { im.thumbnail(2400, 2400) } else { im }; let (w, h) = (im.width(), im.height());
-        if data.starts_with(&[0xff, 0xd8]) && w == im.width() { if let Ok(o) = image::ImageReader::new(std::io::Cursor::new(data)).with_guessed_format() { if o.into_dimensions().ok() == Some((w, h)) && im.color().channel_count() == 3 { let mut b = format!("<</Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length {}>>stream\n", data.len()).into_bytes(); b.extend(data); b.extend(b"\nendstream"); return Some(self.add(b)) } } }
         let px = im.to_rgba8(); let mask = if px.pixels().any(|p| p[3] < 255) { let a: Vec<u8> = px.pixels().map(|p| p[3]).collect(); let m = self.stream(&format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace/DeviceGray/BitsPerComponent 8"), &a); format!("/SMask {m} 0 R") } else { String::new() };
         let rgb: Vec<u8> = px.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect(); Some(self.stream(&format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/ColorSpace/DeviceRGB/BitsPerComponent 8{mask}"), &rgb))
     }

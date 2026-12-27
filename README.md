@@ -17,7 +17,7 @@ A fast PDF editor for Windows. Pages lie on one continuous canvas with nothing a
 - **Moving around.** Type `to 7` in the command palette (Ctrl Shift P), use the ruler at the side, thumbnails or the outline. Back returns you to where you were.
 - **Editing.** Change a line of text in the document's own font, add text, highlight, draw, sign, comment, insert pictures. Every mark is a standard PDF annotation that other readers show too.
 - **Pages.** Reorder, cut and paste, rotate, extract, merge, save as PNG.
-- **Word, Excel, PowerPoint.** View only, on the same canvas with the same search, matrix and dark theme. A worksheet ends at its last filled cell. Save any of them as PDF.
+- **Word, Excel, PowerPoint.** View only, on the same canvas with the same search, matrix and dark theme. Modern formats are drawn by the program itself, formulas, charts and SmartArt included, so Office is not needed and nothing waits for it. A worksheet ends at its last filled cell. **Exact view** prepares the pages with Microsoft Office, for example before printing. Save any of them as PDF.
 - **Export.** PDF to Word or plain text, without Word installed: paragraphs, lists, links and real tables stay editable. Progress is shown page by page and can be cancelled.
 - **Library.** Each folder on disk is a shelf. PDFs are ring binders, Word files card folders, workbooks green ledgers, presentations spiral-bound. Search and sorting included. A document opens where you left it.
 - **Languages.** Ukrainian and English. Commands work in both.
@@ -26,7 +26,8 @@ A fast PDF editor for Windows. Pages lie on one continuous canvas with nothing a
 
 - Edited text and cut pictures are covered with a white patch, the original stays in the file underneath. Do not use this to hide confidential data.
 - Text is edited one line at a time.
-- Word and PowerPoint files and old Excel formats need Microsoft Office or LibreOffice on the computer. Modern Excel and CSV files do not.
+- Old formats (.doc, .ppt, .xls, .rtf, .odt, .odp) and Exact view need Microsoft Office or LibreOffice on the computer.
+- The program's own view of Word and PowerPoint files is close to Office but not identical: a line or a page can break elsewhere, shadows and animations are not drawn, rare shapes are simplified.
 - In workbooks, charts and conditional formatting are not drawn.
 - In exported Word files, formulas, charts and drawings become pictures, and scans stay pictures. If a font is missing on the computer, lines can shift.
 - No form filling, OCR, or password protection.

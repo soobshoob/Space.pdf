@@ -87,6 +87,8 @@ fn main() {
                 // без этого WebView2 не отдаёт странице щипок на тачпаде; само увеличение делает интерфейс
                 .zoom_hotkeys_enabled(true)
                 .build()?;
+            // Список шрифтов готовится заранее, чтобы первый документ Word открылся сразу.
+            std::thread::spawn(pdfcore::paint::warm);
             // Даже если интерфейс не ответит, окно не останется невидимым.
             std::thread::spawn(|| { std::thread::sleep(std::time::Duration::from_secs(20)); pdfcore::office::tidy(); });
             std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); if !win.is_visible().unwrap_or(true) { let _ = win.show(); } });
