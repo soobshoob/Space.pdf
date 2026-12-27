@@ -1,6 +1,8 @@
 //! Общий вход в ядро: им пользуются и окно программы, и тестовый сервер.
+pub mod docx;
 pub mod engine;
 pub mod office;
+pub mod progress;
 pub mod sheet;
 mod pdfium;
 
@@ -26,6 +28,7 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
     let id = a["id"].as_u64().unwrap_or(0) as u32;
     let index = a["index"].as_i64().unwrap_or(0) as i32;
     let path = a["path"].as_str().unwrap_or("");
+    let job = a["job"].as_u64().unwrap_or(0);
     let pages = |v: &Value| serde_json::from_value::<Vec<PageRef>>(v.clone()).map_err(|e| e.to_string());
     match cmd {
         "open" => {
@@ -33,7 +36,7 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
             if !src.exists() { return Err("missing".into()) }
             // Файл Office сначала превращается в страницы; ядро в это время свободно и рисует открытый документ.
             let Some(kind) = office::kind(&src) else { return core()?.open(path, a["password"].as_str(), a["raw"].as_bool().unwrap_or(false)) };
-            let ready = office::view(&src)?;
+            let ready = office::view(&src, job)?;
             let mut r = core()?.open(&ready.display().to_string(), None, true)?;
             r["path"] = json!(path); r["name"] = json!(src.file_name().map(|n| n.to_string_lossy().into_owned())); r["view"] = json!(kind);
             // Листы книги: на какой странице начинается каждый и как он называется.
@@ -62,27 +65,46 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
         "images" => core()?.images(id, index, path, a["only"].as_i64().map(|k| k as i32)),
         "save" => core()?.save(id, path, &pages(&a["pages"])?),
         "png" => core()?.png(path, pages(&json!([a["page"]]))?.remove(0)),
-        // Другой формат: документ с правками собирается во временный PDF, а дальше его читает Word или само ядро.
+        // Другой формат: документ с правками собирается во временный PDF, а дальше страницу за страницей читает ядро.
+        // Замок ядра берётся на одну страницу, поэтому открытый документ всё это время рисуется и листается.
         "export" => {
-            let tmp = std::env::temp_dir().join(format!("space-export-{}.pdf", std::process::id())); let t = tmp.display().to_string();
+            let tmp = std::env::temp_dir().join(format!("space-export-{}-{job}.pdf", std::process::id())); let t = tmp.display().to_string();
             core()?.save(id, &t, &pages(&a["pages"])?)?;
-            let r = if a["to"].as_str() == Some("txt") { plain_text(&t).and_then(|s| std::fs::write(path, s).map_err(|e| e.to_string())) } else { office::convert(&tmp, std::path::Path::new(path), "docx") };
-            let _ = std::fs::remove_file(&tmp); r.map(|_| Value::Null)
+            let r = (|| {
+                let mut src = Export::new(&t)?; let mut step = |d: usize, n: usize| progress::set(job, "page", d, n);
+                let data = if a["to"].as_str() == Some("txt") { plain_text(&mut src, &mut step)?.into_bytes() } else { docx::build(&mut src, &mut step)? };
+                progress::set(job, "write", 1, 1); std::fs::write(path, data).map_err(|e| if e.raw_os_error() == Some(32) || e.kind() == std::io::ErrorKind::PermissionDenied { "busy".to_string() } else { e.to_string() })
+            })();
+            let _ = std::fs::remove_file(&tmp); progress::done(job); r.map(|_| Value::Null)
         }
+        "progress" => Ok(progress::get(job)),
+        "cancel" => { progress::cancel(job); Ok(Value::Null) }
         "temp" => Ok(json!(std::env::temp_dir().join(format!("print-{}.pdf", std::process::id())).to_string_lossy())),
         _ => Err(format!("unknown command {cmd}")),
     }
 }
 
+/// Временный документ для экспорта; закрывается сам, даже если работа прервалась.
+struct Export { id: u32, n: usize }
+impl Export { fn new(path: &str) -> Result<Self, String> { let r = core()?.open(path, None, true)?; Ok(Export { id: r["id"].as_u64().unwrap_or(0) as u32, n: r["sizes"].as_array().map_or(0, |v| v.len()) }) } }
+impl Drop for Export { fn drop(&mut self) { if let Ok(mut c) = core() { c.close(self.id) } } }
+impl docx::Source for Export {
+    fn count(&mut self) -> usize { self.n }
+    fn raw(&mut self, i: usize) -> Result<docx::Raw, String> { core()?.raw(self.id, i as i32) }
+    fn crop(&mut self, i: usize, r: docx::R4) -> Result<Vec<u8>, String> { core()?.crop(self.id, i as i32, r) }
+    fn same(&mut self, i: usize, r: docx::R4, jpeg: &[u8]) -> bool { core().is_ok_and(|mut c| c.same(self.id, i as i32, r, jpeg)) }
+}
+
 /// Весь текст документа; страницы разделены пустой строкой. Начало файла помечено, чтобы Блокнот верно узнал UTF-8.
-fn plain_text(pdf: &str) -> Result<String, String> {
-    let r = core()?.open(pdf, None, true)?; let id = r["id"].as_u64().unwrap_or(0) as u32; let mut out = String::from("\u{feff}");
-    for i in 0..r["sizes"].as_array().map_or(0, |v| v.len()) {
-        let t = core()?.text(id, i as i32, 0)?;
+fn plain_text(src: &mut Export, step: &mut dyn FnMut(usize, usize) -> bool) -> Result<String, String> {
+    let mut out = String::from("\u{feff}");
+    for i in 0..src.n {
+        if !step(i, src.n) { return Err("cancel".into()) }
+        let t = core()?.text(src.id, i as i32, 0)?;
         out.extend(t.as_array().into_iter().flatten().step_by(5).filter_map(|c| char::from_u32(c.as_f64()? as u32)).filter(|c| !matches!(c, '\0' | '\u{2}' | '\u{fffe}')));
         out.push_str("\r\n\r\n");
     }
-    core()?.close(id); if out.trim_matches(['\u{feff}', '\r', '\n', ' ']).is_empty() { return Err("emptyText".into()) } Ok(out)
+    if out.trim_matches(['\u{feff}', '\r', '\n', ' ']).is_empty() { return Err("emptyText".into()) } Ok(out)
 }
 
 /// Плитка по строке запроса `id=1&i=0&r=0&s=1.5&x=0&y=0&w=800&h=600&p=white`

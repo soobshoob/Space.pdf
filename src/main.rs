@@ -46,6 +46,13 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
             let f = win.dialog().file().set_parent(win).add_filter(ext.to_uppercase(), &[ext]).set_file_name(text("name"));
             Ok(json!(f.blocking_save_file().map(|p| p.to_string())))
         }
+        // Показать готовый файл: открыть его или выделить в Проводнике.
+        "show" => {
+            let p = std::path::PathBuf::from(text("path")); let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if !p.is_file() || !["docx", "txt", "pdf", "png"].contains(&ext.as_str()) { return Err("missing".into()) }
+            if a["folder"].as_bool() == Some(true) { #[cfg(windows)] { use std::os::windows::process::CommandExt; std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.display())).spawn().map_err(|e| e.to_string())?; } return Ok(Value::Null) }
+            open::that_detached(p).map(|_| Value::Null).map_err(|e| e.to_string())
+        }
         "url" => {
             let u = text("url");
             if !["http://", "https://", "mailto:"].iter().any(|s| u.starts_with(s)) { return Err("url".into()); }

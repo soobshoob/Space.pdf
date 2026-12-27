@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.8';
+const VERSION = '0.9';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -66,6 +66,26 @@ function say(m) {
 }
 /** Долгая работа: сообщение стоит, пока она не закончится. Если управились быстро, оно не показывается вовсе. */
 async function wait(m, job) { const h = setTimeout(() => { say(m); clearTimeout(toastT); }, 250); try { return await job; } finally { clearTimeout(h); if ($('#toast').textContent.includes(m)) say(''); } }
+/** Долгая работа с ходом: что делается, сколько готово, сколько прошло, и кнопка отмены. Просмотр документа при этом не останавливается. */
+let jobN = 0; const jobs2 = new Map();
+async function track(cmd, args, name) {
+  const job = Date.now() % 1e9 * 10 + ++jobN % 10, t0 = performance.now(), box = $('#jobs'); let el = null, gone = false;
+  const draw = p => {
+    if (gone) return; if (!el) { el = document.createElement('div'); el.className = 'g thick job'; el.innerHTML = `<div><b>${esc(name)}</b><span></span></div><button class="btn quiet">${t.cancel}</button><i><u></u></i>`; el.querySelector('button').onclick = () => { api('cancel', { job }); el.querySelector('button').disabled = true; el.querySelector('span').textContent = t.st.cancel; el.dataset.off = 1; }; box.appendChild(el); }
+    if (el.dataset.off) return; const s = Math.round((performance.now() - t0) / 1000), k = p?.all ? Math.min(1, p.done / p.all) : 0;
+    el.querySelector('span').textContent = (t.st[p?.stage] || t.preparing) + (p?.all > 1 ? ` ${Math.round(k * 100)}%` : s > 1 ? `, ${s} ${t.sec}` : ''); el.classList.toggle('wait', !(p?.all > 1)); el.querySelector('u').style.width = k * 100 + '%';
+  };
+  const ask = setInterval(async () => { const p = await api('progress', { job }).catch(() => null); if (performance.now() - t0 > 350) draw(p); }, 200);
+  jobs2.set(job, 1);
+  try { return await api(cmd, { ...args, job }); } finally { gone = true; clearInterval(ask); jobs2.delete(job); el?.remove(); }
+}
+/** Готовый файл: остаётся на экране, пока его не закроют, с кнопками «Открыть» и «Показать в папке». */
+function ready(path) {
+  const el = document.createElement('div'); el.className = 'g thick job'; const name = path.split(/[\\/]/).pop();
+  el.innerHTML = `<div><b>${esc(name)}</b><span>${t.ready}</span></div><button class="btn solid">${t.openIt}</button><button class="btn quiet">${t.inFolder}</button><button class="t" aria-label="${esc(t.close)}">${ic(D.x)}</button>`;
+  const [a, b, x] = el.querySelectorAll('button'); a.onclick = () => { win('show', { path }).catch(fail); el.remove(); }; b.onclick = () => win('show', { path, folder: true }).catch(fail); x.onclick = () => el.remove();
+  $('#jobs').querySelectorAll('.job:not(.wait)').forEach(e => e.querySelector('.solid') && e.remove()); $('#jobs').appendChild(el);
+}
 /** Вид файла по его имени. Word, Excel и презентации только показываются. */
 const kindName = n => /\.(docx|docm|doc|dotx|rtf|odt)$/i.test(n) ? 'word' : /\.(xlsx|xlsm|xltx|xls|xlsb|ods|csv|tsv)$/i.test(n) ? 'sheet' : /\.(pptx|pptm|ppsx|ppt|pps|odp)$/i.test(n) ? 'slides' : 'pdf';
 const TAG = { pdf: 'PDF', word: 'DOC', sheet: 'XLS', slides: 'PPT' };
@@ -670,7 +690,7 @@ function setArr(a) {
 const setTool = k => { if (doc?.view && k !== 'select') return say(t.viewOnly); sel = null; picked = null; erase = false; if (k === 'sign') { signBox(); return; } tool = k; hidden = false; chrome(); repaint(); };
 const act = {
   async open() { if (!await safe()) return; const l = await win('pick', {}); if (l?.[0]) open(l[0]); },
-  save: () => save(), saveas: () => save(true), print: l => print(l), word: () => turn2('docx', t.toWord), txt: () => turn2('txt', t.toTxt),
+  save: () => save(), saveas: () => save(true), print: l => print(l), word: () => turn2('docx'), txt: () => turn2('txt'),
   async image(i) { if (i == null) i = pages.findIndex(p => p.uid === pgSel?.u); if (i < 0) return say(t.pickPage); const f = await win('target', { ext: 'png', name: base() + ' ' + (i + 1) + '.png' }); if (f) api('png', { path: f, page: wire(pages[i]) }).then(() => say(t.saved), fail); },
   goto: () => show('cmd', cfg.lang === 'en' ? 'to ' : 'до '), find: () => show('find'), contents: () => { tab = 'contents'; show('nav'); }, order: () => { tab = 'pages'; show('nav'); },
   back: () => hop(true), fwd: () => hop(false), first: () => goTo(0), last: () => goTo(pages.length - 1),
@@ -698,17 +718,17 @@ function lang(k) { cfg.lang = k; keep(); t = T[k]; chrome(); if (panel === 'view
 /* ---------- файлы ---------- */
 const base = () => doc.name.replace(/\.[a-z]{3,4}$/i, '');
 /** Документ в другом формате. В файл попадает то, что сейчас на экране, вместе с несохранёнными правками. */
-async function turn2(ext, m) {
+async function turn2(ext) {
   finish(); const path = await win('target', { ext, name: base() + '.' + ext }); if (!path) return;
-  try { await wait(m, api('export', { path, to: ext, id: pages.some(p => p.doc === doc.id) ? doc.id : 0, pages: pages.map(wire) })); say(t.saved); } catch (e) { fail(e); }
+  try { await track('export', { path, to: ext, id: pages.some(p => p.doc === doc.id) ? doc.id : 0, pages: pages.map(wire) }, path.split(/[\\/]/).pop()); ready(path); } catch (e) { if (e !== 'cancel') fail(e); }
 }
 const wire = p => ({ doc: p.doc, index: p.index, rot: p.rot, seen: p.seen, w: dims(p)[0], h: dims(p)[1], annots: p.annots.map(({ id, ...a }) => a) });
 const load = r => r.sizes.map(([w, h], index) => ({ uid: ++uid, doc: r.id, index, rot: 0, w, h, annots: [], seen: false, top: r.tops?.[index] }));
 let openN = 0;
 async function open(path, password) {
-  const n = ++openN, job = api('open', { path, password });
+  const n = ++openN;
   // Если за время подготовки открыли другой файл, первый уже не нужен.
-  try { const r = await (kindName(path) === 'pdf' ? job : wait(t.preparing, job)); if (n === openN) shown(r, password); else api('close', { id: r.id }); } catch (e) { if (n === openN) broken(e, path, password); }
+  try { const r = await (kindName(path) === 'pdf' ? api('open', { path, password }) : track('open', { path }, path.split(/[\\/]/).pop())); if (n === openN) shown(r, password); else api('close', { id: r.id }); } catch (e) { if (e === 'cancel') { if (n === openN && !doc) show(null); } else if (n === openN) broken(e, path, password); }
 }
 function broken(e, path, password) {
   if (e !== 'password') { forget(path); if (!doc) show(null); return fail(e); }

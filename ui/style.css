@@ -106,9 +106,11 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 
 .sub select{height:36px;border:0;border-radius:18px;background:var(--press);padding:0 8px;font:inherit;color:inherit;flex:none}.sub option{background:var(--paper);color:var(--ink)}.vert .sub select{width:44px;font-size:12px;padding:0 2px}
 /* меню у имени файла: полоса справа растворяется в фоне */
-.menu{position:relative;display:flex;align-items:center;height:40px;margin-left:-22px;padding:0 90px 0 30px;gap:2px;opacity:0;visibility:hidden;transform:translateX(-16px);transition:opacity .22s,transform .28s cubic-bezier(.3,1.1,.4,1),visibility .22s}
-.menu::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:20px 0 0 20px;background:var(--thick);backdrop-filter:blur(14px);-webkit-mask-image:linear-gradient(90deg,#000 62%,transparent);mask-image:linear-gradient(90deg,#000 62%,transparent)}
-#tl:hover .menu,#tl:has(.mi:focus-within) .menu{opacity:1;visibility:visible;transform:none}#tl.shut .menu{display:none}
+.menu{position:relative;display:flex;align-items:center;height:40px;margin-left:-.5px;padding:0 90px 0 4px;gap:2px;opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s}
+.menu::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--thick);backdrop-filter:blur(14px);-webkit-mask-image:linear-gradient(90deg,#000 62%,transparent);mask-image:linear-gradient(90deg,#000 62%,transparent)}
+#tl:hover .menu,#tl:has(.mi:focus-within) .menu{opacity:1;visibility:visible;transform:none}
+/* раскрытое меню и имя файла — одна сплошная полоса: справа у имени нет ни скругления, ни своей тени */
+#tl:hover .pill,#tl:has(.mi:focus-within) .pill{border-radius:20px 0 0 20px;background:var(--thick);backdrop-filter:blur(14px)!important;box-shadow:none}#tl:hover .pill::before,#tl:hover .pill::after,#tl:has(.mi:focus-within) .pill::before,#tl:has(.mi:focus-within) .pill::after{display:none}#tl.shut .menu{display:none}
 .mi{position:relative}.mt{height:32px;border-radius:16px;padding:0 11px;white-space:nowrap}.mi:hover .mt{background:var(--press)}
 .ddw{display:none;position:absolute;top:100%;left:-6px;padding-top:10px;z-index:3}.mi:hover .ddw,.mi:focus-within .ddw{display:block}
 .dd{min-width:290px;border-radius:18px;padding:6px;max-height:calc(100vh - 90px);overflow-y:auto;scrollbar-width:none}.dd .row{font-size:15px;min-height:40px}
@@ -251,3 +253,9 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .app:not(.hide):not(.busy) #tl:hover .menu,#tl:has(.mi:focus-within) .menu{pointer-events:auto}
 /* белые листы в тёмной теме проходят под кнопками окна: без подложки значки на белом не видны */
 .keepw:not(.inlib) #tr .wb{background:var(--thick);box-shadow:inset 0 0 0 .75px var(--edge),0 0 0 .75px var(--rim)}.keepw:not(.inlib) #tr .wb .i{filter:none}.keepw:not(.inlib) #tr{gap:4px}
+
+/* ход долгих работ */
+#jobs{position:fixed;right:14px;top:66px;z-index:12;display:grid;gap:8px;justify-items:end;pointer-events:none}
+.job{position:relative;pointer-events:auto;display:flex;align-items:center;gap:8px;min-width:330px;max-width:min(520px,calc(100vw - 28px));border-radius:20px;padding:12px 12px 14px 18px;overflow:hidden}.job div{flex:1;min-width:0;display:grid;gap:1px}.job b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.job span{color:var(--soft);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}.job .btn{white-space:nowrap;flex:none}
+.job i{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--line)}.job u{display:block;height:100%;width:0;background:#2c62e8;transition:width .2s linear}.night .job u{background:#568cff}
+.job.wait u{width:30%!important;animation:slide 1.3s ease-in-out infinite alternate}@keyframes slide{from{transform:translateX(-20%)}to{transform:translateX(255%)}}@media (prefers-reduced-motion:reduce){.job.wait u{animation:none}}

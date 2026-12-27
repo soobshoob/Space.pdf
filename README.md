@@ -18,7 +18,7 @@ A fast PDF editor for Windows. Pages lie on one continuous canvas with nothing a
 - **Editing.** Change a line of text in the document's own font, add text, highlight, draw, sign, comment, insert pictures. Every mark is a standard PDF annotation that other readers show too.
 - **Pages.** Reorder, cut and paste, rotate, extract, merge, save as PNG.
 - **Word, Excel, PowerPoint.** View only, on the same canvas with the same search, matrix and dark theme. A worksheet ends at its last filled cell. Save any of them as PDF.
-- **Export.** PDF to Word or plain text.
+- **Export.** PDF to Word or plain text, without Word installed: paragraphs, lists, links and real tables stay editable. Progress is shown page by page and can be cancelled.
 - **Library.** Each folder on disk is a shelf. PDFs are ring binders, Word files card folders, workbooks green ledgers, presentations spiral-bound. Search and sorting included. A document opens where you left it.
 - **Languages.** Ukrainian and English. Commands work in both.
 
@@ -26,9 +26,9 @@ A fast PDF editor for Windows. Pages lie on one continuous canvas with nothing a
 
 - Edited text and cut pictures are covered with a white patch, the original stays in the file underneath. Do not use this to hide confidential data.
 - Text is edited one line at a time.
-- Word and PowerPoint files, old Excel formats and export to Word need Microsoft Office or LibreOffice on the computer. Modern Excel and CSV files do not.
+- Word and PowerPoint files and old Excel formats need Microsoft Office or LibreOffice on the computer. Modern Excel and CSV files do not.
 - In workbooks, charts and conditional formatting are not drawn.
-- Export to Word uses Word's own PDF conversion. Text and tables become editable, but complex layouts can shift, and scans stay pictures.
+- In exported Word files, formulas, charts and drawings become pictures, and scans stay pictures. If a font is missing on the computer, lines can shift.
 - No form filling, OCR, or password protection.
 - The installer is not code signed, so Windows SmartScreen will warn about it.
 

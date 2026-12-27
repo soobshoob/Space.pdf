@@ -452,6 +452,117 @@ impl Engine {
         Ok(json!({ "count": n }))
     }
 
+    /// Всё содержимое страницы по частям, для преобразования в Word: символы, линии, заливки, рисунки, ссылки.
+    pub fn raw(&mut self, id: u32, index: i32) -> Result<crate::docx::Raw, String> {
+        use crate::docx::*;
+        // Маркер, перо и подписи лежат отдельным слоем: он переносится в саму страницу, чтобы ничего не пропало.
+        let mut page = self.page(id, index)?;
+        let marks = unsafe { (0..(self.f.FPDFPage_GetAnnotCount)(page)).any(|i| { let a = (self.f.FPDFPage_GetAnnot)(page, i); let k = if a.is_null() { LINK } else { (self.f.FPDFAnnot_GetSubtype)(a) }; if !a.is_null() { (self.f.FPDFPage_CloseAnnot)(a) } k != LINK && k != TEXT }) };
+        let mut links = vec![];
+        if let Some(l) = self.page_info(id, index)?["links"].as_array() { for x in l { if let (Some(u), Some(r)) = (x["url"].as_str(), x["r"].as_array()) { let n = |k: usize| r[k].as_f64().unwrap_or(0.0); links.push(([n(0), n(1), n(2), n(3)], u.to_string())); } } }
+        if marks && unsafe { (self.f.FPDFPage_Flatten)(page, 1) } == 1 {
+            let d = self.docs.get_mut(&id).ok_or("closed")?;
+            if let Some(k) = d.pages.iter().position(|p| p.0 == index) { let (_, p) = d.pages.remove(k).unwrap(); unsafe { (self.f.FPDF_ClosePage)(p) } }
+            page = self.page(id, index)?;
+        }
+        let (f, d) = (&self.f, &self.docs[&id]); let v = self.view(d.ptr, page, index, 0);
+        let mut out = Raw { w: v.w as f64 / K, h: v.h as f64 / K, links, ..Default::default() };
+        unsafe {
+            let (mut order, mut n) = (HashMap::new(), 0usize); let mut todo = vec![];
+            for i in 0..(f.FPDFPage_CountObjects)(page).min(60000) { todo.push(((f.FPDFPage_GetObject)(page, i), [1f64, 0.0, 0.0, 1.0, 0.0, 0.0], 0)); }
+            todo.reverse();
+            while let Some((o, m, deep)) = todo.pop() {
+                if o.is_null() { continue; }
+                n += 1; let mut q = [0f32; 6];
+                let own = if (f.FPDFPageObj_GetMatrix)(o, &mut q) != 0 { let q = q.map(|x| x as f64); [q[0] * m[0] + q[1] * m[2], q[0] * m[1] + q[1] * m[3], q[2] * m[0] + q[3] * m[2], q[2] * m[1] + q[3] * m[3], q[4] * m[0] + q[5] * m[2] + m[4], q[4] * m[1] + q[5] * m[3] + m[5]] } else { m };
+                let at = |x: f64, y: f64, m: &[f64; 6]| v.to_screen(x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]);
+                match (f.FPDFPageObj_GetType)(o) {
+                    1 => { order.insert(o as usize, n); }
+                    2 => {
+                        let (mut fill, mut stroke) = (0, 0); (f.FPDFPath_GetDrawMode)(o, &mut fill, &mut stroke);
+                        let (mut r, mut g, mut b, mut a) = (0, 0, 0, 255);
+                        if fill != 0 { (f.FPDFPageObj_GetFillColor)(o, &mut r, &mut g, &mut b, &mut a); } else { (f.FPDFPageObj_GetStrokeColor)(o, &mut r, &mut g, &mut b, &mut a); }
+                        if fill == 0 && stroke == 0 || a < 10 { continue; }
+                        let mut lw = 0f32; (f.FPDFPageObj_GetStrokeWidth)(o, &mut lw); let lw = (lw as f64 * (own[0] * own[3] - own[1] * own[2]).abs().sqrt()).max(0.25);
+                        let solid = a > 250 && (f.FPDFPageObj_HasTransparency)(o) == 0;
+                        let color = format!("{r:02X}{g:02X}{b:02X}");
+                        let mut subs: Vec<(Vec<(f64, f64)>, bool)> = vec![];
+                        for i in 0..(f.FPDFPath_CountSegments)(o).min(4000) {
+                            let s = (f.FPDFPath_GetPathSegment)(o, i); let (mut x, mut y) = (0f32, 0f32); (f.FPDFPathSegment_GetPoint)(s, &mut x, &mut y);
+                            let (p, k) = (at(x as f64, y as f64, &own), (f.FPDFPathSegment_GetType)(s));
+                            if k == 2 || subs.is_empty() { subs.push((vec![p], false)) } else { let l = subs.last_mut().unwrap(); l.0.push(p); l.1 |= k == 1; if (f.FPDFPathSegment_GetClose)(s) != 0 { let z = l.0[0]; l.0.push(z) } }
+                        }
+                        for (pts, curve) in subs {
+                            if pts.len() < 2 { continue; }
+                            let bb = pts.iter().fold([1e9, 1e9, -1e9f64, -1e9f64], |b: [f64; 4], p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]);
+                            let square = !curve && pts.windows(2).all(|p| (p[0].0 - p[1].0).abs() < 0.6 || (p[0].1 - p[1].1).abs() < 0.6);
+                            let (w, h) = (bb[2] - bb[0], bb[3] - bb[1]);
+                            if square && fill != 0 && w.min(h) < 2.6 && w.max(h) > 2.6 { out.rules.push(Rule { r: bb, w: w.min(h).max(0.25), c: color.clone() }); }
+                            else if square && fill != 0 && (pts.len() == 4 || pts.len() == 5 || pts.len() == 6) { out.fills.push(Fill { r: bb, c: color.clone(), n, solid }); if stroke != 0 { let (mut r, mut g, mut b, mut a) = (0, 0, 0, 255); (f.FPDFPageObj_GetStrokeColor)(o, &mut r, &mut g, &mut b, &mut a); let c = format!("{r:02X}{g:02X}{b:02X}"); for p in pts.windows(2) { out.rules.push(Rule::new(p[0], p[1], lw, &c)); } } }
+                            else if square && fill == 0 { for p in pts.windows(2) { if (p[0].0 - p[1].0).abs() + (p[0].1 - p[1].1).abs() > 0.5 { out.rules.push(Rule::new(p[0], p[1], lw, &color)); } } }
+                            else if w.max(h) > 0.4 && w < out.w * 1.5 { out.shapes.push(bb); }
+                        }
+                    }
+                    3 => {
+                        let c = [at(0.0, 0.0, &own), at(1.0, 0.0, &own), at(0.0, 1.0, &own), at(1.0, 1.0, &own)];
+                        let bb = c.iter().fold([1e9, 1e9, -1e9f64, -1e9f64], |b: [f64; 4], p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]);
+                        if bb[2] - bb[0] < 1.5 || bb[3] - bb[1] < 1.5 { continue; }
+                        // Фотография JPEG переносится как есть, без повторного сжатия.
+                        let upright = own[1].abs() < 1e-3 && own[2].abs() < 1e-3 && own[0] > 0.0 && own[3] > 0.0 && c[2].1 < c[0].1 && c[1].0 > c[0].0; let mut jpeg = None;
+                        if upright && deep == 0 && (f.FPDFImageObj_GetImageFilterCount)(o) == 1 && (f.FPDFPageObj_HasTransparency)(o) == 0 {
+                            let mut name = [0u8; 32]; (f.FPDFImageObj_GetImageFilter)(o, 0, name.as_mut_ptr() as _, 32);
+                            if name.starts_with(b"DCTDecode") { let len = (f.FPDFImageObj_GetImageDataRaw)(o, null_mut(), 0); let mut raw = vec![0u8; len as usize]; (f.FPDFImageObj_GetImageDataRaw)(o, raw.as_mut_ptr() as _, len); if rgb_jpeg(&raw) { jpeg = Some(raw) } }
+                        }
+                        out.images.push(Image { r: bb, jpeg });
+                    }
+                    5 if deep < 6 => { for i in (0..(f.FPDFFormObj_CountObjects)(o).clamp(0, 60000)).rev() { todo.push(((f.FPDFFormObj_GetObject)(o, i as c_ulong), own, deep + 1)); } }
+                    4 => { let mut q = [0f32; 4]; if (f.FPDFPageObj_GetBounds)(o, &mut q[0], &mut q[1], &mut q[2], &mut q[3]) != 0 { let (p, z) = (at(q[0] as f64, q[1] as f64, &m), at(q[2] as f64, q[3] as f64, &m)); let bb = [p.0.min(z.0), p.1.min(z.1), p.0.max(z.0), p.1.max(z.1)]; if bb[2] - bb[0] < out.w * 0.9 { out.shapes.push(bb) } } }
+                    _ => {}
+                }
+            }
+            let tp = (f.FPDFText_LoadPage)(page); if tp.is_null() { return Ok(out); }
+            let mut styles: HashMap<usize, (u16, bool, usize, bool)> = HashMap::new();
+            for i in 0..(f.FPDFText_CountChars)(tp) {
+                let Some(c) = char::from_u32((f.FPDFText_GetUnicode)(tp, i)) else { continue }; if matches!(c, '\r' | '\n' | '\0') { continue; }
+                let o = (f.FPDFText_GetTextObject)(tp, i); let mut b = RectF::default(); (f.FPDFText_GetLooseCharBox)(tp, i, &mut b);
+                let (mut ox, mut oy) = (0.0, 0.0); (f.FPDFText_GetCharOrigin)(tp, i, &mut ox, &mut oy);
+                let mut m = [0f32; 6]; (f.FPDFText_GetMatrix)(tp, i, &mut m);
+                let size = (f.FPDFText_GetFontSize)(tp, i) * { let k = (m[2] as f64).hypot(m[3] as f64); if k > 1e-6 { k } else { 1.0 } };
+                let r = v.rect(b.l as f64, b.t as f64, b.r as f64, b.b as f64); let base = v.to_screen(ox, oy).1;
+                let e = styles.entry(o as usize).or_insert_with(|| {
+                    if o.is_null() { return (0, false, 0, false) }
+                    let font = (f.FPDFTextObj_GetFont)(o); let (mut r, mut g, mut b, mut a) = (0, 0, 0, 255); (f.FPDFPageObj_GetFillColor)(o, &mut r, &mut g, &mut b, &mut a);
+                    let len = if font.is_null() { 0 } else { (f.FPDFFont_GetBaseFontName)(font, null_mut(), 0) }; let mut name = vec![0u8; len + 1];
+                    let (mut flags, mut weight, mut slant) = (0, 0, 0); if !font.is_null() { (f.FPDFFont_GetBaseFontName)(font, name.as_mut_ptr() as _, len); flags = (f.FPDFFont_GetFlags)(font); weight = (f.FPDFFont_GetWeight)(font); (f.FPDFFont_GetItalicAngle)(font, &mut slant); }
+                    let st = Style::new(&String::from_utf8_lossy(&name).trim_end_matches('\0').replace('\0', ""), flags, weight, slant, format!("{r:02X}{g:02X}{b:02X}"));
+                    let k = out.styles.iter().position(|s| *s == st).unwrap_or_else(|| { out.styles.push(st); out.styles.len() - 1 });
+                    (k as u16, (f.FPDFTextObj_GetTextRenderMode)(o) == 3, order.get(&(o as usize)).copied().unwrap_or(usize::MAX), true)
+                });
+                let ang = (f.FPDFText_GetCharAngle)(tp, i); let turned = ang > 0.03 && ang < std::f32::consts::TAU - 0.03 && c != ' ';
+                out.glyphs.push(Glyph { c, r, base, size, st: e.0, hidden: e.1, n: e.2, turned, real: e.3, pic: usize::MAX, under: false });
+            }
+            (f.FPDFText_ClosePage)(tp);
+        }
+        Ok(out)
+    }
+    /// Совпадает ли JPEG с тем, что видно на странице: у картинки может быть маска, обрезка или своя палитра.
+    pub fn same(&mut self, id: u32, index: i32, r: [f64; 4], jpeg: &[u8]) -> bool {
+        let (w, h) = (r[2] - r[0], r[3] - r[1]); let scale = 48.0 / w.max(h).max(1.0); let (pw, ph) = (((w * scale).round() as i32).max(1), ((h * scale).round() as i32).max(1));
+        let Ok(t) = self.tile(id, &Tile { index, rot: 0, scale, x: (r[0] * scale).round() as i32, y: (r[1] * scale).round() as i32, w: pw, h: ph, paper: String::new() }) else { return false };
+        let Ok(j) = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg) else { return false }; let j = j.thumbnail_exact(pw as u32, ph as u32).to_rgb8();
+        let far = t[HEAD..].chunks_exact(4).zip(j.pixels()).filter(|(a, b)| (a[2] as i32 - b[0] as i32).abs() + (a[1] as i32 - b[1] as i32).abs() + (a[0] as i32 - b[2] as i32).abs() > 210).count(); far * 100 < (pw * ph) as usize * 3
+    }
+    /// Кусок страницы картинкой, 220 точек на дюйм.
+    pub fn crop(&mut self, id: u32, index: i32, r: [f64; 4]) -> Result<Vec<u8>, String> {
+        let (w, h) = (r[2] - r[0], r[3] - r[1]); let scale = (220.0 / 72.0f64).min(4000.0 / w.max(h).max(1.0));
+        let (pw, ph) = ((w * scale).ceil() as i32, (h * scale).ceil() as i32);
+        let t = self.tile(id, &Tile { index, rot: 0, scale, x: (r[0] * scale).round() as i32, y: (r[1] * scale).round() as i32, w: pw, h: ph, paper: String::new() })?;
+        let rgb: Vec<u8> = t[HEAD..].chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect(); let mut out = vec![];
+        let mut e = png::Encoder::new(&mut out, pw as u32, ph as u32); e.set_color(png::ColorType::Rgb); e.write_header().and_then(|mut e| e.write_image_data(&rgb)).map_err(|e| e.to_string())?;
+        if out.len() > 600_000 { let mut j = vec![]; if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut j, 90).encode(&rgb, pw as u32, ph as u32, image::ExtendedColorType::Rgb8).is_ok() && j.len() * 2 < out.len() { return Ok(j) } }
+        Ok(out)
+    }
+
     pub fn outline(&self, id: u32) -> Result<Value, String> {
         let d = self.docs.get(&id).ok_or("closed")?;
         let (mut out, mut seen) = (vec![], HashSet::new());
@@ -1031,4 +1142,11 @@ fn tint(px: &mut [u8], paper: &str, w: usize, keep: &[[i32; 4]]) {
         },
         _ => {}
     }
+}
+
+/// Обычный цветной или серый JPEG: у CMYK цвета в Word вышли бы вывернутыми.
+fn rgb_jpeg(d: &[u8]) -> bool {
+    let mut i = 2; if !d.starts_with(&[0xFF, 0xD8]) { return false }
+    while i + 9 < d.len() { if d[i] != 0xFF { return false } let m = d[i + 1]; if matches!(m, 0xC0..=0xC2) { return d[i + 9] == 3 || d[i + 9] == 1 } i += 2 + u16::from_be_bytes([d[i + 2], d[i + 3]]) as usize }
+    false
 }
