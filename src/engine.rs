@@ -13,7 +13,7 @@ use std::ptr::null_mut;
 
 const KEY: &[u8] = b"PdfAppData\0";
 /// Шрифты для добавленного текста. Вторая часть ответа: курсив нужно получить наклоном.
-fn font_file(font: &str, b: bool, i: bool) -> (&'static [u8], bool) {
+pub fn font_file(font: &str, b: bool, i: bool) -> (&'static [u8], bool) {
     macro_rules! ttf { ($n:literal) => { include_bytes!(concat!("../gen/fonts/", $n, ".ttf")) as &[u8] }; }
     match (font, b, i) {
         ("serif", false, false) => (ttf!("serif-r"), false), ("serif", true, false) => (ttf!("serif-b"), false),
@@ -39,6 +39,8 @@ struct Doc {
     path: PathBuf,
     password: Option<String>,
     pages: VecDeque<(i32, P)>,
+    /// Текст прочитанных страниц строчными буквами: следующий поиск не разбирает страницы, где слова точно нет.
+    words: HashMap<i32, Box<str>>,
     /// Пометки, снятые со страницы при первом открытии: дальше ими управляет интерфейс.
     taken: HashMap<i32, Vec<Value>>,
     /// Рисовать всё как есть: для печати и картинок.
@@ -150,7 +152,7 @@ impl Engine {
         }
         let mut info = Box::new(FormInfo { version: 2, rest: [0; 64] });
         let form = unsafe { (self.f.FPDFDOC_InitFormFillEnvironment)(ptr, &mut *info) };
-        Ok(Doc { ptr, form, _info: info, _data: data, path: path.into(), password: password.map(Into::into), pages: VecDeque::new(), taken: HashMap::new(), raw: false, photos: HashMap::new() })
+        Ok(Doc { ptr, form, _info: info, _data: data, path: path.into(), password: password.map(Into::into), pages: VecDeque::new(), taken: HashMap::new(), raw: false, photos: HashMap::new(), words: HashMap::new() })
     }
 
     fn free(&self, mut d: Doc) {
@@ -355,15 +357,22 @@ impl Engine {
 
     /// Поиск по списку страниц; интерфейс отдаёт документ частями, чтобы прокрутка не ждала.
     pub fn find(&mut self, id: u32, q: &str, pages: &[i32]) -> Result<Value, String> {
+        let low = q.to_lowercase(); let parts: Vec<&str> = low.split_whitespace().collect();
         let d = self.docs.get(&id).ok_or("closed")?;
         let (f, q) = (&self.f, wide(q));
-        let mut out = vec![];
+        let (mut out, mut read) = (vec![], vec![]);
         for &index in pages {
+            if d.words.get(&index).is_some_and(|w| !parts.iter().all(|p| w.contains(p))) { continue; }
             unsafe {
                 let page = (f.FPDF_LoadPage)(d.ptr, index);
                 if page.is_null() { continue; }
                 let tp = (f.FPDFText_LoadPage)(page);
                 if !tp.is_null() {
+                    if !d.words.contains_key(&index) {
+                        let n = (f.FPDFText_CountChars)(tp).max(0); let mut buf = vec![0u16; n as usize + 1];
+                        let got = (f.FPDFText_GetText)(tp, 0, n, buf.as_mut_ptr()).clamp(0, n + 1) as usize;
+                        read.push((index, String::from_utf16_lossy(&buf[..got]).to_lowercase().into_boxed_str()));
+                    }
                     let v = self.view(d.ptr, page, index, 0);
                     let s = (f.FPDFText_FindStart)(tp, q.as_ptr(), 0, 0);
                     while !s.is_null() && (f.FPDFText_FindNext)(s) != 0 {
@@ -382,6 +391,7 @@ impl Engine {
                 (f.FPDF_ClosePage)(page);
             }
         }
+        if let Some(d) = self.docs.get_mut(&id) { d.words.extend(read); }
         Ok(json!(out))
     }
 

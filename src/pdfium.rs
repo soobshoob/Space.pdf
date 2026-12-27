@@ -144,6 +144,7 @@ api! {
     FPDFAnnot_GetObject(P, c_int) -> P;
     FPDFPageObj_GetMatrix(P, *mut [c_float; 6]) -> c_int;
     FPDFTextObj_GetFontSize(P, *mut c_float) -> c_int;
+    FPDFText_GetText(P, c_int, c_int, *mut u16) -> c_int;
     FPDFTextObj_GetText(P, P, *mut u16, c_ulong) -> c_ulong;
     FPDFTextObj_GetFont(P) -> P;
     FPDFFont_GetFlags(P) -> c_int;

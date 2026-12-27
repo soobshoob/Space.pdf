@@ -1,5 +1,7 @@
 //! Общий вход в ядро: им пользуются и окно программы, и тестовый сервер.
 pub mod engine;
+pub mod office;
+pub mod sheet;
 mod pdfium;
 
 use engine::{Engine, PageRef, Tile};
@@ -26,7 +28,18 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
     let path = a["path"].as_str().unwrap_or("");
     let pages = |v: &Value| serde_json::from_value::<Vec<PageRef>>(v.clone()).map_err(|e| e.to_string());
     match cmd {
-        "open" => core()?.open(path, a["password"].as_str(), a["raw"].as_bool().unwrap_or(false)),
+        "open" => {
+            let src = PathBuf::from(path);
+            if !src.exists() { return Err("missing".into()) }
+            // Файл Office сначала превращается в страницы; ядро в это время свободно и рисует открытый документ.
+            let Some(kind) = office::kind(&src) else { return core()?.open(path, a["password"].as_str(), a["raw"].as_bool().unwrap_or(false)) };
+            let ready = office::view(&src)?;
+            let mut r = core()?.open(&ready.display().to_string(), None, true)?;
+            r["path"] = json!(path); r["name"] = json!(src.file_name().map(|n| n.to_string_lossy().into_owned())); r["view"] = json!(kind);
+            // Листы книги: на какой странице начинается каждый и как он называется.
+            if kind == "sheet" { let o = core()?.outline(r["id"].as_u64().unwrap_or(0) as u32)?; r["tops"] = Value::Object(o.as_array().into_iter().flatten().filter_map(|x| Some((x["page"].as_i64()?.to_string(), x["t"].clone()))).collect()); }
+            Ok(r)
+        }
         "close" => { core()?.close(id); Ok(Value::Null) }
         "page" => core()?.page_info(id, index),
         "text" => core()?.text(id, index, a["rot"].as_i64().unwrap_or(0) as i32),
@@ -49,9 +62,27 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
         "images" => core()?.images(id, index, path, a["only"].as_i64().map(|k| k as i32)),
         "save" => core()?.save(id, path, &pages(&a["pages"])?),
         "png" => core()?.png(path, pages(&json!([a["page"]]))?.remove(0)),
+        // Другой формат: документ с правками собирается во временный PDF, а дальше его читает Word или само ядро.
+        "export" => {
+            let tmp = std::env::temp_dir().join(format!("space-export-{}.pdf", std::process::id())); let t = tmp.display().to_string();
+            core()?.save(id, &t, &pages(&a["pages"])?)?;
+            let r = if a["to"].as_str() == Some("txt") { plain_text(&t).and_then(|s| std::fs::write(path, s).map_err(|e| e.to_string())) } else { office::convert(&tmp, std::path::Path::new(path), "docx") };
+            let _ = std::fs::remove_file(&tmp); r.map(|_| Value::Null)
+        }
         "temp" => Ok(json!(std::env::temp_dir().join(format!("print-{}.pdf", std::process::id())).to_string_lossy())),
         _ => Err(format!("unknown command {cmd}")),
     }
+}
+
+/// Весь текст документа; страницы разделены пустой строкой. Начало файла помечено, чтобы Блокнот верно узнал UTF-8.
+fn plain_text(pdf: &str) -> Result<String, String> {
+    let r = core()?.open(pdf, None, true)?; let id = r["id"].as_u64().unwrap_or(0) as u32; let mut out = String::from("\u{feff}");
+    for i in 0..r["sizes"].as_array().map_or(0, |v| v.len()) {
+        let t = core()?.text(id, i as i32, 0)?;
+        out.extend(t.as_array().into_iter().flatten().step_by(5).filter_map(|c| char::from_u32(c.as_f64()? as u32)).filter(|c| !matches!(c, '\0' | '\u{2}' | '\u{fffe}')));
+        out.push_str("\r\n\r\n");
+    }
+    core()?.close(id); if out.trim_matches(['\u{feff}', '\r', '\n', ' ']).is_empty() { return Err("emptyText".into()) } Ok(out)
 }
 
 /// Плитка по строке запроса `id=1&i=0&r=0&s=1.5&x=0&y=0&w=800&h=600&p=white`

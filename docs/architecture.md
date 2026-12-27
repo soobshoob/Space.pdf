@@ -13,3 +13,7 @@
 Пометки записываются обычными аннотациями PDF и видны в других программах.
 
 Сборка для Windows из Linux (так собираются выпуски): `cargo build --release --target x86_64-pc-windows-gnu --config 'target.x86_64-pc-windows-gnu.linker="x86_64-w64-mingw32-gcc"'`, затем `makensis setup.nsi`.
+
+## Файлы Office
+
+`src/office.rs` определяет вид файла и готовит PDF для просмотра. Современные таблицы рисует `src/sheet.rs`, остальное преобразует Microsoft Office через COM или LibreOffice. Результат кэшируется по пути, размеру и времени изменения файла. Интерфейс получает поле `view` и отключает правки.

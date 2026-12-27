@@ -15,11 +15,11 @@ const TILE = TI ? TI.convertFileSrc('tile', 'pdf') : '/tile';
 const $ = s => document.querySelector(s), B = document.body;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', keepw: false, deskd: true }, store.get('cfg', {}));
+const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true }, store.get('cfg', {}));
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.7';
+const VERSION = '0.8';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -64,6 +64,11 @@ function say(m) {
   el.onpointermove = e => { if (s) el.style.transform = `translate(calc(-50% + ${e.clientX - s[0]}px),${e.clientY - s[1]}px)`; };
   el.onpointerup = e => { if (!s) return; const dx = e.clientX - s[0], dy = e.clientY - s[1]; s = null; if (Math.hypot(dx, dy) > 50) gone(dx * 5, dy * 5); else { el.style.transition = 'transform .2s'; el.style.transform = ''; arm(); } };
 }
+/** Долгая работа: сообщение стоит, пока она не закончится. Если управились быстро, оно не показывается вовсе. */
+async function wait(m, job) { const h = setTimeout(() => { say(m); clearTimeout(toastT); }, 250); try { return await job; } finally { clearTimeout(h); if ($('#toast').textContent.includes(m)) say(''); } }
+/** Вид файла по его имени. Word, Excel и презентации только показываются. */
+const kindName = n => /\.(docx|docm|doc|dotx|rtf|odt)$/i.test(n) ? 'word' : /\.(xlsx|xlsm|xltx|xls|xlsb|ods|csv|tsv)$/i.test(n) ? 'sheet' : /\.(pptx|pptm|ppsx|ppt|pps|odp)$/i.test(n) ? 'slides' : 'pdf';
+const TAG = { pdf: 'PDF', word: 'DOC', sheet: 'XLS', slides: 'PPT' };
 const fail = e => { console.error(e); say(t.errs[e] || t.err + ': ' + e); };
 
 /* ---------- геометрия: пункты PDF, начало слева сверху ---------- */
@@ -78,7 +83,7 @@ function lay() {
   let W = 1, H = 0;
   // Ширина считается по каждому столбцу отдельно: одна альбомная страница не раздвигает весь документ.
   const track = (of, by) => { const m = []; pages.forEach((p, i) => { const k = of(i); m[k] = Math.max(m[k] || 1, dims(p)[by]); }); let at = 0; const pos = m.map(v => { const a = at; at += v + gap; return a; }); return { m, pos, sum: Math.max(1, at - gap) }; };
-  if (cfg.arr === 'col') { W = pages.reduce((m, p) => Math.max(m, dims(p)[0]), 1); pages.forEach((p, i) => { const [w, h] = dims(p); x[i] = (W - w) / 2; y[i] = H; H += h + gap; }); }
+  if (cfg.arr === 'col') { W = pages.reduce((m, p) => Math.max(m, dims(p)[0]), 1); pages.forEach((p, i) => { const [w, h] = dims(p); if (p.top) H += i ? 64 : 0; x[i] = doc?.view === 'sheet' ? 0 : (W - w) / 2; y[i] = H; H += h + gap; }); }
   else {
     const k = Math.min(cfg.per, n) || 1, row = cfg.arr === 'rows', cI = i => row ? i % k : Math.floor(i / k), rI = i => row ? Math.floor(i / k) : i % k, C = track(cI, 0), R = track(rI, 1);
     pages.forEach((p, i) => { x[i] = C.pos[cI(i)] + (C.m[cI(i)] - dims(p)[0]) / 2; y[i] = R.pos[rI(i)]; });
@@ -145,6 +150,7 @@ const selCls = () => { for (const n of nodes.values()) n.el.classList.toggle('se
 function make(p, i) {
   const el = document.createElement('div'); el.className = 'pg'; el.dataset.u = p.uid;
   el.innerHTML = '<div class="tl"></div><div class="marks"></div><svg class="hl"></svg><svg class="ov"></svg><div class="nt"></div>';
+  if (p.top) el.insertAdjacentHTML('beforeend', `<b class="shn">${esc(p.top)}</b>`);
   const [tl, marks, hl, ov, nt] = el.children, n = { p, i, el, tl, marks, hl, ov, nt, key: '', have: new Map() };
   nodes.set(p.uid, n); sizer.appendChild(el); paint(n); learn(p);
   return n;
@@ -266,7 +272,7 @@ function paint(n) {
   const pc = (x, y) => `left:${x / w * 100}%;top:${y / h * 100}%`;
   if (!n.nt.contains(document.activeElement) || document.activeElement === B) {
     n.nt.innerHTML = A.filter(a => a.k === 'note').map(a => `<button class="dot" data-note="${a.id}" style="${pc(a.x, a.y)};transform:scale(${Math.min(1, Math.max(.35, ppt() * .8)).toFixed(2)})" aria-label="${esc(t.tools.note)}" title="${esc(a.text)}">${ic('M6 9h12M6 14h8')}</button>` + (noteOpen === a.id ? `<div class="card g thick" style="${pc(a.x, a.y)};${a.x > w * .6 ? 'transform:translateX(-100%)' : ''}"><textarea rows="3" data-nt="${a.id}" placeholder="${esc(t.notePh)}">${esc(a.text)}</textarea><div style="display:flex;justify-content:space-between"><button data-nd="${a.id}" style="color:var(--soft);height:36px">${t.del}</button><button class="quiet" data-nk="1" style="height:36px;border-radius:18px;padding:0 14px">${t.done}</button></div></div>` : '')).join('')
-      + (pgSel?.menu && pgSel.u === n.p.uid ? pagePop(n, pc) : '') + (pk ? picPop(pk, pc, ['lift', 'rot', 'copy', 'cut', 'pic']) : '') + (g && g.k === 'img' ? picPop(bounds(g), pc, ['rot', 'copy', 'cut', 'pic', 'del']) : '')
+      + (pgSel?.menu && pgSel.u === n.p.uid ? pagePop(n, pc) : '') + (pk ? picPop(pk, pc, doc.view ? ['copy', 'pic'] : ['lift', 'rot', 'copy', 'cut', 'pic']) : '') + (g && g.k === 'img' ? picPop(bounds(g), pc, ['rot', 'copy', 'cut', 'pic', 'del']) : '')
       + (g && g.k !== 'img' ? `<button class="g thick t trash" data-del="1" style="${pc(bounds(g)[2], bounds(g)[1])}" aria-label="${t.del}" title="${t.del}">${ic(D.trash)}</button>` : '');
   }
   shade(n);
@@ -280,6 +286,7 @@ function picPop(b, pc, list) {
 /** Панелька выделенной страницы: перетащить, вставить слева и справа, вырезать, сохранить как PNG, повернуть, удалить. */
 function pagePop(n, pc) {
   const low = pgSel.y * ppt() < 80, G = t.pg;
+  if (doc.view) return `<div class="g thick pop${low ? ' low' : ''}" style="${pc(pgSel.x, pgSel.y)}">${pb('png', D.img, G.png)}</div>`;
   return `<div class="g thick pop${low ? ' low' : ''}" style="${pc(pgSel.x, pgSel.y)}"><span class="grip" data-pg="1" title="${esc(G.move)}"><svg width="6" height="18" viewBox="0 0 6 18" fill="currentColor" aria-hidden="true"><circle cx="1.5" cy="3" r="1.3"/><circle cx="4.5" cy="3" r="1.3"/><circle cx="1.5" cy="9" r="1.3"/><circle cx="4.5" cy="9" r="1.3"/><circle cx="1.5" cy="15" r="1.3"/><circle cx="4.5" cy="15" r="1.3"/></svg></span>`
     + pb('l', D.insL, clip ? G.lClip : G.l) + pb('r', D.insR, clip ? G.rClip : G.r) + pb('cut', D.cut, G.cut) + pb('png', D.img, G.png) + pb('rot', D.rot, t.rotate) + pb('del', D.trash, t.del) + (imgClip ? `<button class="btn solid" data-pa="paste" style="margin-left:4px">${esc(G.paste)}</button>` : '') + '</div>';
 }
@@ -292,7 +299,7 @@ function shade(n) {
 }
 const spin = (rects, p) => { let w = p.w, h = p.h, r = rects; for (let k = 0; k < p.rot; k++) { const f = turn(h); r = r.map(q => box([f(q[0], q[1]), f(q[2], q[3])])); [w, h] = [h, w]; } return r; };
 
-function commit(next) { undo.push(pages); if (undo.length > 200) undo.shift(); redo = []; swap(next); }
+function commit(next) { if (doc?.view) return say(t.viewOnly); undo.push(pages); if (undo.length > 200) undo.shift(); redo = []; swap(next); }
 function swap(next) {
   const geo = next.length !== pages.length || next.some((p, i) => p.uid !== pages[i].uid || p.rot !== pages[i].rot);
   const at = geo && spot();
@@ -475,7 +482,7 @@ function marksOf() {
 /* ---------- панели ---------- */
 function chrome() {
   rst = null;
-  B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
+  B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
   document.documentElement.lang = cfg.lang;
   $('#tl').innerHTML = doc ? `<button class="g pill" data-a="lib" title="${esc(t.lib)}"><span>${esc(doc.name)}</span>${dirty() ? '<i></i>' : ''}</button><nav class="menu">${menus()}</nav>` : '';
   $('#tr').innerHTML = (doc ? `<button class="g t" data-a="view" aria-label="${t.view}" title="${t.view}" style="margin-right:8px">${ic(D.view)}</button>` : '') + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
@@ -496,22 +503,41 @@ function bar() {
       + sep + tb('undo', D.undo, t.undo) + '</div>';
   }
   $('#barwrap').innerHTML = sub + `<div class="g bar" id="bar"><span class="grip" title="${t.grip}"><svg width="6" height="18" viewBox="0 0 6 18" fill="currentColor" aria-hidden="true"><circle cx="1.500" cy="3" r="1.300"/><circle cx="4.500" cy="3" r="1.300"/><circle cx="1.500" cy="9" r="1.300"/><circle cx="4.500" cy="9" r="1.300"/><circle cx="1.500" cy="15" r="1.300"/><circle cx="4.500" cy="15" r="1.300"/></svg></span>`
-    + [['select', D.sel], ['text', D.text], ['marker', D.mark], ['pen', D.pen], ['note', D.note], ['sign', D.sign]].map(([k, d]) => tb('tool:' + k, d, t.tools[k], tool === k ? 'on' : '')).join('') + sep + tb('cmd', D.find, t.all) + tb('zen', zen ? D.unfull : D.full, zen ? t.zenExit : t.zen) + '</div>';
+    + (doc?.view ? `<i class="tag ${doc.view}">${TAG[doc.view]}</i><span class="ro">${t.viewOnly}</span><button class="btn quiet" data-a="do:saveas">${t.c.savepdf}</button>` : [['select', D.sel], ['text', D.text], ['marker', D.mark], ['pen', D.pen], ['note', D.note], ['sign', D.sign]].map(([k, d]) => tb('tool:' + k, d, t.tools[k], tool === k ? 'on' : '')).join('')) + sep + tb('cmd', D.find, t.all) + tb('zen', zen ? D.unfull : D.full, zen ? t.zenExit : t.zen) + '</div>';
   Glass(document);
   scroll.style.cursor = erase ? 'cell' : { pen: 'crosshair', marker: 'text', text: 'text', note: 'copy' }[tool] || '';
 }
+let cntKey = '';
 function counter() {
   if (!doc) return;
-  const b = places.at(-1), i = b ? pages.findIndex(p => p.uid === b.u) : -1;
-  $('#count').innerHTML = (i >= 0 ? `<button class="${zen ? 'pill bare' : 'g pill'}" data-a="back" title="${t.c.back}, Alt ←">${ic(D.back)}${t.back}: ${i + 1}</button>` : '') + `<button class="${zen ? 'pill bare' : 'g pill'}" data-a="nav" aria-expanded="${panel === 'nav'}" title="${t.pages}, ${t.contents}">${cur + 1} ${t.of} ${pages.length}</button>`;
+  const b = places.at(-1), i = b ? pages.findIndex(p => p.uid === b.u) : -1, txt = `${cur + 1} ${t.of} ${pages.length}`, key = [i, zen, panel === 'nav', cfg.lang, D.back].join(), old = $('#count [data-a=nav]');
+  // При прокрутке меняется только номер страницы: кнопка остаётся на месте, переписывается одна строка.
+  if (old && key === cntKey) { if (old.textContent !== txt) old.textContent = txt; return; }
+  cntKey = key;
+  $('#count').innerHTML = (i >= 0 ? `<button class="${zen ? 'pill bare' : 'g pill'}" data-a="back" title="${t.c.back}, Alt ←">${ic(D.back)}${t.back}: ${i + 1}</button>` : '') + `<button class="${zen ? 'pill bare' : 'g pill'}" data-a="nav" aria-expanded="${panel === 'nav'}" title="${t.pages}, ${t.contents}">${txt}</button>`;
   Glass($('#nav'));
 }
-let modal = null;
+let modal = null, shelfEye;
+/** Зерно ткани и картона задано шумом SVG, а он считается заново при каждой перерисовке грани. Один раз превращаем его в обычные картинки. */
+(async () => {
+  const R = document.documentElement, st = getComputedStyle(R);
+  for (let i = 0; i < 3; i++) try {
+    const im = new Image(); im.src = st.getPropertyValue('--n' + i).trim().slice(5, -2); await im.decode();
+    const c = document.createElement('canvas'); c.width = im.width * 2; c.height = im.height * 2; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const d = c.toDataURL(); R.style.setProperty('--n' + i, `url("${d}")`);
+  } catch (e) { console.error(e); }
+})();
+/** Полки за краем окна не рисуются: у каждой папки шесть граней, и сорок папок сразу видеокарте ни к чему. */
+function shelves() {
+  shelfEye?.disconnect(); const l = $('.lib.rk'); if (!l) return;
+  shelfEye = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('far', !e.isIntersecting)), { root: l, rootMargin: '60% 0px' });
+  l.querySelectorAll('.shelf').forEach(e => shelfEye.observe(e));
+}
 function show(k, html = '') {
-  panel = k; const P = $('#panel'); B.classList.toggle('inlib', k === 'lib');
+  panel = k; const P = $('#panel'); B.classList.toggle('inlib', k === 'lib'); if (!k || k === 'lib') setTimeout(shelves, 0);
   if (!k) { P.innerHTML = doc ? '' : home(); if (hits.list.length && doc) { hits = { q: '', list: [], at: -1 }; repaint(); } counter(); return; }
   const back = '<div class="back" data-a="shut"></div>';
-  if (k === 'lib') P.innerHTML = libHtml();
+  if (k === 'lib') { libQ = ''; P.innerHTML = libHtml(); }
   if (k === 'nav') P.innerHTML = back + `<div class="g thick side"><header><label class="go">${ic(D.goto)}<input id="pn" inputmode="numeric" placeholder="${t.goPh}, 1–${pages.length}" aria-label="${t.goPh}" autocomplete="off"></label><div class="tabs"><button data-a="tab:pages" class="${tab === 'pages' ? 'on' : 'quiet'}">${t.pages}</button><button data-a="tab:contents" class="${tab === 'contents' ? 'on' : 'quiet'}">${t.contents}</button></div></header><div class="list scr" id="list"></div></div>`;
   if (k === 'view') P.innerHTML = back + viewHtml();
   if (k === 'cmd') P.innerHTML = back + `<div class="g thick palette"><label>${ic(D.find)}<input id="cmd" placeholder="${t.cmdPh}" aria-label="${t.cmdPh}" autocomplete="off" spellcheck="false" value="${esc(html)}"></label><div class="list scr" id="cl"></div></div>`;
@@ -524,28 +550,49 @@ function show(k, html = '') {
 const home = () => libHtml(true);
 /** Библиотека: недавние документы разложены по скоросшивателям, один скоросшиватель на папку диска. */
 let libAt = null;
-const TONE = ['#b8733a', '#3f78b5', '#4d8f66', '#a8506c', '#7b62b8', '#a89238'];
-/** Какой папкой пользовались бы в офисе: толстый регистратор от 150 страниц, тонкий до 150, папка-уголок для пары листов. Размеры в условных единицах сцены. */
-const kindOf = n => n > 150 ? ['thick', 60, 238] : n > 20 ? ['thin', 39, 238] : ['doc', 11, 228];
+// Синий, зелёный и оранжевый заняты: это Word, Excel и презентации.
+const TONE = ['#a33b3b', '#6b5fa8', '#5d6875', '#8f4668', '#a08a3e', '#3d4148'];
+/** Вид файла узнаётся по папке: PDF стоит в регистраторах (толщина по числу страниц), Word в картонной папке на резинке,
+    Excel в книге учёта с тканевым переплётом, презентация в прозрачной обложке на пружине.
+    Класс, ширина, высота и глубина в условных единицах сцены. */
+const kindOf = d => { const k = kindName(d.name); return k === 'word' ? ['word', d.n > 60 ? 38 : 28, 182, 154] : k === 'sheet' ? ['sheet', 32, 166, 142] : k === 'slides' ? ['slides', 28, 140, 176] : d.n > 150 ? ['thick', 58, 190, 168] : d.n > 20 ? ['thin', 39, 190, 168] : ['slim', 29, 190, 168]; };
+let libQ = '';
+/** Папки диска с их документами: отобранные поиском и в выбранном порядке. Искать можно по имени, папке и виду файла. */
+function libSets() {
+  const words = libQ.toLowerCase().split(/\s+/).filter(Boolean), m = new Map(), by = (x, y) => x.localeCompare(y, cfg.lang, { numeric: true, sensitivity: 'base' }), O = { pdf: 0, word: 1, sheet: 2, slides: 3 };
+  store.get('recent', []).forEach((x, i) => {
+    const dir = x.path.replace(/[\\/][^\\/]*$/, ''), k = kindName(x.name), hay = (x.name + ' ' + (dir.split(/[\\/]/).pop() || dir) + ' ' + TAG[k] + ' ' + { pdf: '', word: 'word', sheet: 'excel', slides: 'powerpoint' }[k]).toLowerCase();
+    if (!words.every(w => hay.includes(w))) return; if (!m.has(dir)) m.set(dir, []); m.get(dir).push({ ...x, i });
+  });
+  const S = [...m].map(([dir, docs]) => ({ dir, name: dir.split(/[\\/]/).pop() || dir, docs }));
+  if (cfg.sort === 'name') { S.sort((x, y) => by(x.name, y.name)); S.forEach(s => s.docs.sort((x, y) => by(x.name, y.name))); }
+  if (cfg.sort === 'kind') S.forEach(s => s.docs.sort((x, y) => O[kindName(x.name)] - O[kindName(y.name)] || by(x.name, y.name)));
+  return S;
+}
 function libHtml(isHome) {
-  const m = new Map(); store.get('recent', []).forEach((x, i) => { const dir = x.path.replace(/[\\/][^\\/]*$/, ''); if (!m.has(dir)) m.set(dir, []); m.get(dir).push({ ...x, i }); });
-  const S = [...m].map(([dir, docs]) => ({ dir, name: dir.split(/[\\/]/).pop() || dir, docs })), v = cfg.lib;
-  const head = `${LOGO}<header><div><h1>${t.lib}</h1><p>${t.homeT}</p></div><span>${S.length ? ['rack', 'tiles', 'small', 'list'].map((k, i) => tb('libv:' + k, [D.rack, D.grid, D.gridS, D.list][i], t.libv[i], v === k ? 'lit' : '')).join('') : ''}${isHome ? '' : `<button class="btn quiet todoc" data-a="shut">${ic(D.back)}${t.toDoc}</button>`}<button class="btn solid" data-a="open">${t.open}</button></span></header>`;
-  const meta = d => `${t.pageS} ${d.page + 1} ${t.of} ${d.n}`;
+  const any = store.get('recent', []).length, v = cfg.lib;
+  return `<div class="lib ${isHome ? 'home' : 'g thick'} ${v === 'rack' || !any ? 'rk' : ''}">${LOGO}<header><div><h1>${t.lib}</h1><p>${t.homeT}</p></div><span>${isHome ? '' : `<button class="btn quiet todoc" data-a="shut">${ic(D.back)}${t.toDoc}</button>`}<button class="btn solid" data-a="open">${t.open}</button></span></header>`
+    + (any ? `<div class="seek"><label class="sk">${ic(D.find)}<input id="lq" type="search" placeholder="${t.libFind}" aria-label="${t.libFind}" autocomplete="off" spellcheck="false" value="${esc(libQ)}"></label><label class="so">${t.sortT}<select id="ls">${Object.entries(t.sorts).map(([k, n]) => `<option value="${k}" ${cfg.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><span class="vs">${['rack', 'tiles', 'small', 'list'].map((k, i) => tb('libv:' + k, [D.rack, D.grid, D.gridS, D.list][i], t.libv[i], v === k ? 'lit' : '')).join('')}</span></div>` : '')
+    + `<div id="lb">${libBody()}</div></div>`;
+}
+function libBody() {
+  let S = libSets(); const v = cfg.lib; if (libQ.trim() && !S.length) return `<p class="none">${t.libNone}</p>`;
+  // Найденное стоит вместе, а не по одной папке на полку.
+  if (libQ.trim()) { const docs = S.flatMap(s => s.docs.map(d => ({ ...d, from: s.name }))); S = [{ dir: '', name: t.libGot + ': ' + docs.length, docs }]; }
+  const meta = d => (d.from ? esc(d.from) + ', ' : '') + `${t.pageS} ${d.page + 1} ${t.of} ${d.n}`;
   // Длинное имя сокращается в середине: в конце обычно версия или номер, по ним файлы и различают.
-  const brief = n => { n = n.replace(/\.pdf$/i, ''); return n.length > 34 ? n.slice(0, 21).trimEnd() + '…' + n.slice(-12).trimStart() : n; };
+  const brief = n => { n = n.replace(/\.[a-z]{3,4}$/i, ''); return n.length > 34 ? n.slice(0, 21).trimEnd() + '…' + n.slice(-12).trimStart() : n; };
   let body = '';
   if (v === 'rack' || !S.length) {
     // Одна папка диска занимает одну полку; если регистраторы не помещаются, полка продолжается ниже.
-    // В кадре полтора ряда: один целиком и начало следующего. Стеллаж занимает почти всю ширину окна.
-    const sc = Math.max(1, Math.min(2.6, (vh - 96) / 1.5 / 300)), RW = Math.round(Math.min(vw * .9 - 70, 1900) / sc), W = RW - 36, rows = [];
-    for (const s of S) { let row = null, used = 1e9; for (const d of s.docs) { const k = kindOf(d.n); if (used + k[1] + 3 > W) { rows.push(row = { name: used === 1e9 ? s.name : '', dir: s.dir, docs: [] }); used = 0; } row.docs.push([d, k, used]); used += k[1] + 3; } }
-    for (let i = Math.max(2, Math.ceil(vh / 300 / sc) - rows.length + 1); i > 0; i--) rows.push({ name: '', docs: [] });
-    if (!S.length) rows[0].name = t.libEmpty;
+    // В кадре две полки целиком и начало третьей: видно и коллекцию, и что она продолжается.
+    const sc = Math.max(1, Math.min(2.2, (vh - 208) / 2.3 / 226)), RW = Math.round((vw - 2 * Math.max(vw * .06, 24)) / sc), W = RW - 12, rows = [];
+    for (const s of S) { let row = null, used = 1e9; for (const d of s.docs) { const k = kindOf(d); if (used + k[1] + 3 > W) { rows.push(row = { name: used === 1e9 ? s.name : '', dir: s.dir, docs: [] }); used = 0; } row.docs.push([d, k, used]); used += k[1] + 3; } }
+    if (!S.length) rows.push({ name: t.libEmpty, docs: [] });
     let hsh = 0; const tone = s => { hsh = 0; for (const c of s) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0; return TONE[hsh % 6]; };
-    body = `<div class="rack" style="zoom:${sc.toFixed(3)};width:${RW}px;--s:${sc.toFixed(3)}"><i class="post l"></i><i class="post r"></i><i class="post l bk"></i><i class="post r bk"></i>${rows.map(r => `<div class="shelf"><i class="beam bk"></i><i class="board">${r.docs.map(([, k, x]) => `<i class="sd" style="left:${x + 12}px;width:${k[1] + 46}px;height:${(k[0] === 'doc' ? 160 : 214) + 34}px;--w:${k[1] + 6}px"></i>`).join('')}</i><div class="bds">${r.docs.map(([d, k]) => `<button class="bd k-${k[0]}" data-a="rec:${d.i}" style="--c:${tone(d.name)};--w:${k[1]}px;--h:${k[2]}px" aria-label="${esc(d.name)}"><i class="f in"${d.cover ? ` style="background-image:url(${esc(d.cover)})"` : ''}></i><i class="f sl"></i><i class="f sr"></i><i class="f tp"></i><i class="f sp">${k[0] === 'doc' ? '' : `<span class="lb"><span>${esc(brief(d.name))}</span></span><i class="ring"></i>`}</i><span class="nm"><b>${esc(d.name)}</b>${meta(d)}</span></button>`).join('')}</div><div class="beam" title="${esc(r.dir || '')}">${r.name ? `<b>${esc(r.name)}</b>` : ''}</div></div>`).join('')}</div>`;
-  } else body = S.map(s => `<h2 title="${esc(s.dir)}">${esc(s.name)}</h2><div class="docs v-${v}">${s.docs.map((d, k) => `<button data-a="rec:${d.i}" style="--i:${k}" title="${esc(d.path)}">${v === 'list' ? ic(D.file) : d.cover ? `<img alt="" src="${esc(d.cover)}">` : `<span class="nocover">${ic(D.file)}</span>`}<b>${esc(d.name)}</b><small>${meta(d)}</small></button>`).join('')}</div>`).join('');
-  return `<div class="lib ${isHome ? 'home' : 'g thick'} ${v === 'rack' || !S.length ? 'rk' : ''}">${head}${body}</div>`;
+    body = `<div class="rack" style="zoom:${sc.toFixed(3)};width:${RW}px;--s:${sc.toFixed(3)}">${rows.map(r => `<div class="shelf"><i class="board">${r.docs.map(([, k, x]) => `<i class="sd" style="left:${x}px;width:${k[1] + 30}px;--w:${k[1] + 6}px"></i>`).join('')}</i><div class="bds">${r.docs.map(([d, k, x]) => `<button class="bd k-${k[0]} ${x + k[1] / 2 < W / 2 ? 'lf' : 'rt'}" data-a="rec:${d.i}" style="--c:${tone(d.name)};--w:${k[1]}px;--h:${k[2]}px;--d:${k[3]}px" aria-label="${esc(d.name)}"><i class="f in"${d.cover ? ` style="background-image:url(${esc(d.cover)})"` : ''}></i><i class="f sl"></i><i class="f sr"></i><i class="f tp"></i><i class="f sp"><span class="lb"><b>${TAG[kindName(d.name)]}</b><span>${esc(brief(d.name))}</span></span><i class="ring"></i></i><span class="nm"><b>${esc(d.name)}</b>${meta(d)}</span></button>`).join('')}</div><div class="beam" title="${esc(r.dir || '')}">${r.name ? `<b>${esc(r.name)}</b>` : ''}</div></div>`).join('')}</div>`;
+  } else body = S.map(s => `<h2 title="${esc(s.dir)}">${esc(s.name)}</h2><div class="docs v-${v}">${s.docs.map((d, k) => `<button data-a="rec:${d.i}" style="--i:${k}" title="${esc(d.path)}">${`<i class="tag ${kindName(d.name)}">${TAG[kindName(d.name)]}</i>`}${v === 'list' ? '' : d.cover ? `<img alt="" src="${esc(d.cover)}">` : `<span class="nocover">${ic(D.file)}</span>`}<b>${esc(d.name)}</b><small>${meta(d)}</small></button>`).join('')}</div>`).join('');
+  return body;
 }
 function cover() {
   const d = doc, p = pages[0]; if (!d || !p?.doc || d.cover) return; const im = new Image(); im.crossOrigin = 'anonymous';
@@ -581,18 +628,21 @@ function navList(follow) {
 /* ---------- команды ---------- */
 let ci = 0, cl = [];
 const COMMANDS = [
-  ['file', [['open', D.file, 'Ctrl O'], ['lib', D.lib], ['save', D.save, 'Ctrl S'], ['saveas', D.save, 'Ctrl Shift S'], ['print', D.print, 'Ctrl P', 'друкувати'], ['image', D.img, '', 'png сторінку page'], ['images', D.out, '', 'picture extract витягти ілюстрацію картинку']]],
+  ['file', [['open', D.file, 'Ctrl O'], ['lib', D.lib], ['save', D.save, 'Ctrl S'], ['saveas', D.save, 'Ctrl Shift S'], ['word', D.out, '', 'word docx export convert експорт конвертувати ворд'], ['txt', D.out, '', 'txt text export експорт'], ['print', D.print, 'Ctrl P', 'друкувати'], ['image', D.img, '', 'png сторінку page'], ['images', D.out, '', 'picture extract витягти ілюстрацію картинку']]],
   ['edit', [['undo', D.undo, 'Ctrl Z'], ['redo', D.redo, 'Ctrl Y'], ['text', D.text, '', 'add text додати текст шрифт font'], ['marker', D.mark, '', 'highlight виділити'], ['pen', D.pen, '', 'shapes'], ['note', D.note], ['sign', D.sign, '', 'підпис'], ['eraser', D.erase], ['picture', D.img, '', 'image photo картинка ілюстрація']]],
   ['pages', [['order', D.pages, '', 'reorder thumbnails'], ['merge', D.merge, '', 'об’єднати merge'], ['extract', D.out, '', 'split розділити'], ['delete', D.trash], ['rotate', D.rot], ['insert', D.plus]]],
   ['nav', [['goto', D.goto, 'Ctrl G', 'go to goto до на'], ['find', D.find, 'Ctrl F', 'search пошук'], ['contents', D.list, '', 'outline закладки'], ['back', D.back, 'Alt ←'], ['fwd', D.fwd, 'Alt →'], ['first', D.up, 'Ctrl Home'], ['last', D.down, 'Ctrl End']]],
   ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.fitp, 'Ctrl 9'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ']]],
   ['about', [['about', D.info], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
+/** Чего нет у файла, который открыт только для просмотра. */
+const EDITS = new Set(['save', 'undo', 'redo', 'text', 'marker', 'pen', 'note', 'sign', 'eraser', 'picture', 'order', 'merge', 'delete', 'rotate', 'insert']);
+const can = k => !doc?.view || !(EDITS.has(k) || k === doc.view);
 const NEXT = { bottom: 'left', left: 'top', top: 'right', right: 'bottom' };
 /** Название команды говорит, что случится сейчас, а не как она называется вообще. */
-const label = k => k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
+const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
 const tick = k => k === cfg.arr ? '✓' : '';
-const menus = () => COMMANDS.map(([g, items]) => `<div class="mi"><button class="mt" aria-haspopup="true">${t.g[g]}</button><div class="ddw"><div class="dd g thick">${items.map(([k, d, hint = '']) => `<button class="row" data-a="do:${k}">${ic(d)}<span>${esc(label(k))}</span><em>${hint || tick(k)}</em></button>`).join('')}</div></div></div>`).join('') + tb('do:cmd', D.find, t.all) + tb('do:zen', D.full, t.c.zen);
+const menus = () => COMMANDS.map(([g, items]) => [g, items.filter(([k]) => can(k))]).filter(x => x[1].length).map(([g, items]) => `<div class="mi"><button class="mt" aria-haspopup="true">${t.g[g]}</button><div class="ddw"><div class="dd g thick">${items.map(([k, d, hint = '']) => `<button class="row" data-a="do:${k}">${ic(d)}<span>${esc(label(k))}</span><em>${hint || tick(k)}</em></button>`).join('')}</div></div></div>`).join('') + tb('do:cmd', D.find, t.all) + tb('do:zen', D.full, t.c.zen);
 const VERB = { delete: 'delete|видалити', extract: 'extract|витягти', rotate: 'rotate|повернути', print: 'print|друк|друкувати' };
 const parse = s => { const out = []; for (const part of s.split(',')) { const m = part.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/); if (!m) return null; const a = +m[1], b = +(m[2] || m[1]); if (a < 1 || b > pages.length || a > b) return null; for (let i = a; i <= b; i++) if (!out.includes(i - 1)) out.push(i - 1); } return out; };
 function cmdList() {
@@ -600,9 +650,9 @@ function cmdList() {
   const add = (g, d, name, hint, run) => { let x = groups.at(-1); if (!x || x.g !== g) groups.push(x = { g, h: '' }); const i = cl.push(run) - 1; x.h += `<button class="row ${i === ci ? 'sel' : ''}" data-a="run:${i}">${ic(d)}<span>${esc(name)}</span><em>${hint}</em></button>`; };
   const go = doc && q.match(/^(?:(?:go\s*to|goto|to|до|на|перейти(?:\s+(?:на|до))?|сторінка|стор\.?|page)\s*(\d*)|(\d+))$/);
   if (go) { const n = +(go[1] || go[2] || 0); if (n >= 1 && n <= pages.length) add(t.goG, D.goto, t.goPage + n, 'Enter', () => { show(null); goTo(n - 1); }); else add(t.goG, D.goto, n ? t.goNo + pages.length : t.goHint + pages.length, '', () => {}); }
-  for (const k in VERB) { const m = doc && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
+  for (const k in VERB) { const m = doc && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
   for (const [g, items] of COMMANDS) for (const [k, d, hint = '', x = ''] of items) {
-    if (!doc && !['open', 'lang', 'night', 'zen', 'lib', 'about'].includes(k)) continue;
+    if (!doc && !['open', 'lang', 'night', 'zen', 'lib', 'about'].includes(k)) continue; if (!can(k)) continue;
     if (!q || [T.uk.c[k], T.en.c[k], T.uk.g[g], T.en.g[g], x].join(' ').toLowerCase().includes(q)) add(t.g[g], d, label(k), hint || tick(k), () => { show(null); act[k](); });
   }
   // Слово, которого нет среди команд, скорее всего ищут в самом документе.
@@ -617,10 +667,10 @@ function setArr(a) {
   const z = a === 'col' ? Math.max(.4, wideZ()) : a === 'rows' ? Math.min(1.35, (vw - 160) / ppt(L.W)) : Math.min(1.35, (vh - 150) / ppt(L.H)), [w, h] = dims(pages[u]);
   Z = z; size(); setCam({ x: a === 'rows' ? L.W / 2 : L.x[u] + w / 2, y: a === 'cols' ? L.H / 2 : L.y[u] + Math.min(h / 2, (vh / 2 - 76) / ppt()), z });
 }
-const setTool = k => { sel = null; picked = null; erase = false; if (k === 'sign') { signBox(); return; } tool = k; hidden = false; chrome(); repaint(); };
+const setTool = k => { if (doc?.view && k !== 'select') return say(t.viewOnly); sel = null; picked = null; erase = false; if (k === 'sign') { signBox(); return; } tool = k; hidden = false; chrome(); repaint(); };
 const act = {
   async open() { if (!await safe()) return; const l = await win('pick', {}); if (l?.[0]) open(l[0]); },
-  save: () => save(), saveas: () => save(true), print: l => print(l),
+  save: () => save(), saveas: () => save(true), print: l => print(l), word: () => turn2('docx', t.toWord), txt: () => turn2('txt', t.toTxt),
   async image(i) { if (i == null) i = pages.findIndex(p => p.uid === pgSel?.u); if (i < 0) return say(t.pickPage); const f = await win('target', { ext: 'png', name: base() + ' ' + (i + 1) + '.png' }); if (f) api('png', { path: f, page: wire(pages[i]) }).then(() => say(t.saved), fail); },
   goto: () => show('cmd', cfg.lang === 'en' ? 'to ' : 'до '), find: () => show('find'), contents: () => { tab = 'contents'; show('nav'); }, order: () => { tab = 'pages'; show('nav'); },
   back: () => hop(true), fwd: () => hop(false), first: () => goTo(0), last: () => goTo(pages.length - 1),
@@ -629,7 +679,7 @@ const act = {
   delete(l) { if (!l) return show('cmd', cfg.lang === 'en' ? 'delete ' : 'видалити '); if (l.length >= pages.length) return say(t.onePage); const s = new Set(l); commit(pages.filter((_, i) => !s.has(i))); },
   rotate(l = [cur]) { const s = new Set(l); commit(pages.map((p, i) => s.has(i) ? { ...p, rot: (p.rot + 1) % 4, annots: p.annots.map(a => map(a, turn(dims(p)[1]), 1)) } : p)); },
   insert() { const [w, h] = dims(pages[cur]), n = pages.slice(); n.splice(cur + 1, 0, { uid: ++uid, doc: 0, index: 0, rot: 0, w, h, annots: [], seen: true }); commit(n); goTo(cur + 1); },
-  text: () => setTool('text'), marker: () => setTool('marker'), pen: () => setTool('pen'), note: () => setTool('note'), sign: () => signBox(), eraser() { if (tool !== 'marker' && tool !== 'pen') setTool('pen'); erase = true; bar(); }, undo: () => step(true), redo: () => step(false),
+  text: () => setTool('text'), marker: () => setTool('marker'), pen: () => setTool('pen'), note: () => setTool('note'), sign: () => setTool('sign'), eraser() { if (doc.view) return say(t.viewOnly); if (tool !== 'marker' && tool !== 'pen') setTool('pen'); erase = true; bar(); }, undo: () => step(true), redo: () => step(false),
   zen() { zen = !zen; hidden = false; if (zen) { tool = 'select'; erase = false; } win('full', { on: zen }); chrome(); repaint(); say(zen ? t.zenOn : t.zenOff); }, fit() { const s = spot(); s.z = Math.min(8, (vw - 60) / ppt(cfg.arr === 'col' ? L.W : dims(pages[cur])[0])); s.dx = dims(pages[cur])[0] / 2; fly(toCam(s)); }, whole() { const [w, h] = dims(pages[cur]); fly({ x: L.x[cur] + w / 2, y: L.y[cur] + h / 2, z: fitZ(cur) }); },
   col: () => setArr('col'), rows: () => setArr('rows'), cols: () => setArr('cols'), split() { cfg.split = !cfg.split; keep(); chrome(); relay(); }, night() { cfg.paper = cfg.paper === 'night' ? 'white' : 'night'; keep(); chrome(); repaint(); draw(); }, dock() { cfg.dock = NEXT[cfg.dock]; keep(); chrome(); },
   lang: () => lang(cfg.lang === 'uk' ? 'en' : 'uk'),
@@ -646,10 +696,20 @@ const act = {
 function lang(k) { cfg.lang = k; keep(); t = T[k]; chrome(); if (panel === 'view') show('view'); else if (!doc) show(null); repaint(); ruler(); }
 
 /* ---------- файлы ---------- */
-const base = () => doc.name.replace(/\.pdf$/i, '');
+const base = () => doc.name.replace(/\.[a-z]{3,4}$/i, '');
+/** Документ в другом формате. В файл попадает то, что сейчас на экране, вместе с несохранёнными правками. */
+async function turn2(ext, m) {
+  finish(); const path = await win('target', { ext, name: base() + '.' + ext }); if (!path) return;
+  try { await wait(m, api('export', { path, to: ext, id: pages.some(p => p.doc === doc.id) ? doc.id : 0, pages: pages.map(wire) })); say(t.saved); } catch (e) { fail(e); }
+}
 const wire = p => ({ doc: p.doc, index: p.index, rot: p.rot, seen: p.seen, w: dims(p)[0], h: dims(p)[1], annots: p.annots.map(({ id, ...a }) => a) });
-const load = r => r.sizes.map(([w, h], index) => ({ uid: ++uid, doc: r.id, index, rot: 0, w, h, annots: [], seen: false }));
-async function open(path, password) { try { shown(await api('open', { path, password }), password); } catch (e) { broken(e, path, password); } }
+const load = r => r.sizes.map(([w, h], index) => ({ uid: ++uid, doc: r.id, index, rot: 0, w, h, annots: [], seen: false, top: r.tops?.[index] }));
+let openN = 0;
+async function open(path, password) {
+  const n = ++openN, job = api('open', { path, password });
+  // Если за время подготовки открыли другой файл, первый уже не нужен.
+  try { const r = await (kindName(path) === 'pdf' ? job : wait(t.preparing, job)); if (n === openN) shown(r, password); else api('close', { id: r.id }); } catch (e) { if (n === openN) broken(e, path, password); }
+}
 function broken(e, path, password) {
   if (e !== 'password') { forget(path); if (!doc) show(null); return fail(e); }
   show('box', `<b>${password ? t.passBad : t.pass}</b><input type="password" id="pw" aria-label="${t.pass}"><div class="fl"><button class="btn quiet" data-a="shut">${t.cancel}</button><button class="btn solid" data-a="pw">${t.ok}</button></div>`);
@@ -659,7 +719,7 @@ function shown(r, password) {
   findN++; // поиск по прежнему документу больше не нужен
   const old = new Set(pages.map(p => p.doc)); if (doc) old.add(doc.id);
   nodes.forEach(n => { n.dead = true; n.el.remove(); }); nodes.clear(); jobs = []; links.clear(); texts.clear(); pics.clear(); pgSel = pic = clip = null;
-  doc = { id: r.id, name: r.name, path: r.path, password, count: r.sizes.length }; pages = saved = load(r); undo = []; redo = []; places = []; ahead = []; outline = []; secs = []; sel = picked = noteOpen = null; hits = { q: '', list: [], at: -1 }; cur = 0; tool = 'select'; erase = false; zen = hidden = false;
+  doc = { id: r.id, name: r.name, path: r.path, view: r.view, password, count: r.sizes.length }; pages = saved = load(r); undo = []; redo = []; places = []; ahead = []; outline = []; secs = []; sel = picked = noteOpen = null; hits = { q: '', list: [], at: -1 }; cur = 0; tool = 'select'; erase = false; zen = hidden = false;
   old.forEach(id => id && api('close', { id }));
   // Документ открывается так, как его оставили: страница, масштаб и раскладка.
   const rec = store.get('recent', []).find(x => x.path === r.path), i = rec ? Math.min(rec.page, pages.length - 1) : 0, v = rec?.view;
@@ -674,18 +734,18 @@ function shown(r, password) {
 let calm = -1;
 function first(i) {
   calm = i; Z = Math.max(.3, cfg.arr === 'cols' ? Math.min(1.35, (vh - 150) / ppt(L.H)) : wideZ()); size();
-  const [w] = dims(pages[i]); setCam({ x: cfg.arr === 'rows' ? L.W / 2 : L.x[i] + w / 2, y: L.y[i] + (vh / 2 - (i ? 76 : 72)) / ppt(), z: Z });
+  const [w] = dims(pages[i]); setCam({ x: cfg.arr === 'rows' ? L.W / 2 : L.x[i] + w / 2, y: L.y[i] + (vh / 2 - (doc.view === 'sheet' ? 116 : i ? 76 : 72)) / ppt(), z: Z });
 }
 for (const k of ['pointerdown', 'wheel', 'keydown']) addEventListener(k, () => { calm = -1; }, { capture: true, passive: true });
 let recT;
-const recent = () => { clearTimeout(recT); recT = setTimeout(() => { if (doc) store.set('recent', [{ path: doc.path, name: doc.name, page: cur, n: pages.length, cover: doc.cover, view: { z: Z, arr: cfg.arr, per: cfg.per, split: cfg.split } }, ...store.get('recent', []).filter(x => x.path !== doc.path)].slice(0, 40)); }, 400); };
+const recent = () => { clearTimeout(recT); recT = setTimeout(() => { if (doc) store.set('recent', [{ path: doc.path, name: doc.name, page: cur, n: pages.length, cover: doc.cover, view: { z: Z, arr: cfg.arr, per: cfg.per, split: cfg.split } }, ...store.get('recent', []).filter(x => x.path !== doc.path)].slice(0, 300).map((x, i) => i < 100 ? x : { ...x, cover: null })); /* обложки только у сотни последних: место в хранилище ограничено */ }, 400); };
 const forget = p => store.set('recent', store.get('recent', []).filter(x => x.path !== p));
 const plain = l => l.length === doc.count && l.every((p, i) => p.doc === doc.id && p.index === i && !p.rot);
 async function save(as) {
   if (!doc) return false;
   finish();
-  let path = doc.path;
-  if (as) { path = await win('target', { name: base() + t.copy + '.pdf' }); if (!path) return false; }
+  let path = doc.path; as ||= !!doc.view; // исходный файл Word или Excel не трогаем: сохраняется новый PDF
+  if (as) { path = await win('target', { name: base() + (doc.view ? '' : t.copy) + '.pdf' }); if (!path) return false; }
   try {
     const was = pages, old = new Set(was.map(p => p.doc)); old.add(doc.id);
     await api('save', { id: was.some(p => p.doc === doc.id) ? doc.id : 0, path, pages: was.map(wire) });
@@ -697,7 +757,7 @@ async function save(as) {
     const inv = new Map(was.map((p, i) => [p.index, i]));
     if (!same) outline = await api('outline', { id: r.id }).catch(() => outline.filter(o => inv.has(o.page)));
     old.forEach(id => id && api('close', { id }));
-    doc = { ...doc, id: r.id, name: r.name, path, count: next.length };
+    doc = { ...doc, id: r.id, name: r.name, path, view: null, count: next.length };
     pages = saved = next; links.clear();
     texts.clear(); for (const n of nodes.values()) { n.p = pages[n.i]; learn(n.p); paint(n); }
     marksOf(); chrome(); draw(); recent(); say(t.saved); return true;
@@ -1064,6 +1124,8 @@ document.addEventListener('input', e => {
   const v = e.target.value;
   switch (e.target.id) {
     case 'cmd': ci = 0; cmdList(); break;
+    case 'lq': libQ = v; $('#lb').innerHTML = libBody(); $('.lib').scrollTop = 0; shelves(); break;
+    case 'ls': cfg.sort = v; keep(); $('#lb').innerHTML = libBody(); shelves(); break;
     case 'zoom': zoomBy(2 ** (v / 100) / Z); break;
     case 'split': cfg.split = e.target.checked; keep(); chrome(); relay(); break;
     case 'auto': cfg.auto = e.target.checked; keep(); break;
@@ -1118,6 +1180,9 @@ addEventListener('keydown', e => {
   const m = e.ctrlKey || e.metaKey, f = e.target, field = /INPUT|TEXTAREA/.test(f.tagName) && !/range|checkbox/.test(f.type), run = x => { e.preventDefault(); x(); };
   if (panel === 'cmd' && f.id === 'cmd') { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return run(() => { ci = Math.max(0, Math.min(cl.length - 1, ci + (e.key === 'ArrowDown' ? 1 : -1))); cmdList(); }); if (e.key === 'Enter') return run(() => cl[ci]?.()); }
   if (f.id === 'fq' && e.key === 'Enter') return run(() => hits.list.length ? hit(e.shiftKey ? -1 : 1) : find(f.value));
+  if (f.id === 'lq' && e.key === 'Enter') return run(() => { const b = $('#lb [data-a^="rec:"]'); if (b) b.click(); });
+  if (f.id === 'lq' && e.key === 'Escape' && f.value) return run(() => { f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); });
+  if (m && e.code === 'KeyF' && $('#lq')) return run(() => $('#lq').select());
   if (f.id === 'pn' && e.key === 'Enter') return run(() => { const n = parseInt(f.value); if (n >= 1 && n <= pages.length) { show(null); goTo(n - 1); } else say(t.goNo + pages.length); });
   if (f.id === 'pw' && e.key === 'Enter') return run(hand.pw);
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && doc && !typeNow && !panel) { const k = e.key.toLowerCase(), has = pic || picked && pages.find(p => p.uid === picked.u)?.annots.find(a => a.id === picked.id)?.k === 'img'; if (k === 'v' && imgClip) return run(pasteImg); if (has && (k === 'c' || k === 'x')) return run(() => picDo(k === 'c' ? 'copy' : 'cut')); }
@@ -1143,7 +1208,7 @@ addEventListener('contextmenu', e => { if (!/INPUT|TEXTAREA/.test(e.target.tagNa
 async function dropped(list, x = 0, y = 0) {
   const pics = list.filter(p => /\.(png|jpe?g|webp|bmp)$/i.test(p)), at = doc && under({ clientX: x / devicePixelRatio, clientY: y / devicePixelRatio });
   if (doc) pics.forEach(p => addImage(TILE + '?img=' + encodeURIComponent(p), at, /\.jpe?g$/i.test(p)));
-  list = list.filter(p => /\.pdf$/i.test(p)); if (!list.length) return; if (!doc) { open(list[0]); if (list.length > 1) setTimeout(() => merge(list.slice(1)), 400); } else if (await safe()) open(list[0]); }
+  list = list.filter(p => /\.pdf$/i.test(p) || kindName(p) !== 'pdf'); if (!list.length) return; if (!doc) { open(list[0]); if (list.length > 1) setTimeout(() => merge(list.slice(1)), 400); } else if (await safe()) open(list[0]); }
 window.__app = { open, api, wire, goTo: i => goTo(i), get state() { return { doc, pages, Z, cur, cfg, hits, places, secs, dirty: !!dirty(), active, jobs: jobs.length, flying: !!flying }; }, save, act };
 (async () => {
   chrome(); show(null);

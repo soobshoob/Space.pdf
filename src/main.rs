@@ -33,12 +33,16 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
         "quit" => ok(win.destroy()),
         "pick" => {
             let f = win.dialog().file().set_parent(win);
-            let f = if a["kind"].as_str() == Some("image") { f.add_filter("PNG, JPEG", &["png", "jpg", "jpeg", "webp", "bmp"]) } else { f.add_filter("PDF", &["pdf"]) };
+            let f = if a["kind"].as_str() == Some("image") { f.add_filter("PNG, JPEG", &["png", "jpg", "jpeg", "webp", "bmp"]) } else if a["kind"].as_str() == Some("pdf") { f.add_filter("PDF", &["pdf"]) } else {
+                let office: Vec<&str> = pdfcore::office::WORD.iter().chain(pdfcore::office::SHEET).chain(pdfcore::office::SLIDES).copied().collect();
+                let all: Vec<&str> = std::iter::once("pdf").chain(office.iter().copied()).collect();
+                f.add_filter("PDF, Word, Excel, PowerPoint", &all).add_filter("PDF", &["pdf"]).add_filter("Word", pdfcore::office::WORD).add_filter("Excel", pdfcore::office::SHEET).add_filter("PowerPoint", pdfcore::office::SLIDES)
+            };
             let list = if a["many"].as_bool() == Some(true) { f.blocking_pick_files().unwrap_or_default() } else { f.blocking_pick_file().into_iter().collect() };
             Ok(json!(list.into_iter().map(|p| p.to_string()).collect::<Vec<_>>()))
         }
         "target" => {
-            let ext = if a["ext"].as_str() == Some("png") { "png" } else { "pdf" };
+            let ext = ["png", "jpg", "docx", "txt"].into_iter().find(|e| a["ext"].as_str() == Some(e)).unwrap_or("pdf");
             let f = win.dialog().file().set_parent(win).add_filter(ext.to_uppercase(), &[ext]).set_file_name(text("name"));
             Ok(json!(f.blocking_save_file().map(|p| p.to_string())))
         }
@@ -77,6 +81,7 @@ fn main() {
                 .zoom_hotkeys_enabled(true)
                 .build()?;
             // Даже если интерфейс не ответит, окно не останется невидимым.
+            std::thread::spawn(|| { std::thread::sleep(std::time::Duration::from_secs(20)); pdfcore::office::tidy(); });
             std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); if !win.is_visible().unwrap_or(true) { let _ = win.show(); } });
             Ok(())
         })

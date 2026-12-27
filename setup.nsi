@@ -27,6 +27,18 @@ Section
   WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf" "" "PDF"
   WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf\shell\open\command" "" '"$INSTDIR\space-pdf.exe" "%1"'
   WriteRegStr HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFEditorApp.pdf" ""
+  ; Office: только пункт в «Открыть с помощью», программа по умолчанию не меняется.
+  WriteRegStr HKCU "Software\Classes\PDFEditorApp.view" "" "Space.pdf"
+  WriteRegStr HKCU "Software\Classes\PDFEditorApp.view\shell\open\command" "" '"$INSTDIR\space-pdf.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\.docx\OpenWithProgids" "PDFEditorApp.view" ""
+  WriteRegStr HKCU "Software\Classes\.doc\OpenWithProgids" "PDFEditorApp.view" ""
+  WriteRegStr HKCU "Software\Classes\.rtf\OpenWithProgids" "PDFEditorApp.view" ""
+  WriteRegStr HKCU "Software\Classes\.xlsx\OpenWithProgids" "PDFEditorApp.view" ""
+  WriteRegStr HKCU "Software\Classes\.xls\OpenWithProgids" "PDFEditorApp.view" ""
+  WriteRegStr HKCU "Software\Classes\.xlsm\OpenWithProgids" "PDFEditorApp.view" ""
+  WriteRegStr HKCU "Software\Classes\.csv\OpenWithProgids" "PDFEditorApp.view" ""
+  WriteRegStr HKCU "Software\Classes\.pptx\OpenWithProgids" "PDFEditorApp.view" ""
+  WriteRegStr HKCU "Software\Classes\.ppt\OpenWithProgids" "PDFEditorApp.view" ""
   WriteRegStr HKCU "Software\PDFEditorApp\Capabilities" "ApplicationName" "Space.pdf"
   WriteRegStr HKCU "Software\PDFEditorApp\Capabilities" "ApplicationDescription" "Space.pdf"
   WriteRegStr HKCU "Software\PDFEditorApp\Capabilities\FileAssociations" ".pdf" "PDFEditorApp.pdf"
@@ -42,7 +54,7 @@ Section
   RMDir "$1"
   Delete "$SMPROGRAMS\PDF Editor.lnk"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Space.pdf"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.7.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.8.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\space-pdf.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
@@ -56,6 +68,16 @@ Section
   System::Call 'shell32::SHChangeNotify(i 0x8000000, i 0, p 0, p 0)'
 SectionEnd
 Section "Uninstall"
+  DeleteRegValue HKCU "Software\Classes\.docx\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegValue HKCU "Software\Classes\.doc\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegValue HKCU "Software\Classes\.rtf\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegValue HKCU "Software\Classes\.xlsx\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegValue HKCU "Software\Classes\.xls\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegValue HKCU "Software\Classes\.xlsm\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegValue HKCU "Software\Classes\.csv\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegValue HKCU "Software\Classes\.pptx\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegValue HKCU "Software\Classes\.ppt\OpenWithProgids" "PDFEditorApp.view"
+  DeleteRegKey HKCU "Software\Classes\PDFEditorApp.view"
   Delete "$SMPROGRAMS\Space.pdf.lnk"
   Delete "$INSTDIR\space-pdf.exe"
   Delete "$INSTDIR\pdfium.dll"
