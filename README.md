@@ -1,0 +1,49 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/space-pdf-logo-dark.svg">
+    <img alt="Space.pdf" src="brand/space-pdf-logo-light.svg" width="340">
+  </picture>
+</p>
+
+A fast PDF editor for Windows. Pages lie on one continuous canvas with nothing around them, the glass panels can be hidden, and recent files stand on shelves as office binders.
+
+[Українською](README.uk.md) | [Download](https://github.com/soobshoob/Space.pdf/releases/latest)
+
+![Library with binders on a shelf](docs/library.png)
+
+## What it does
+
+- **Reading.** Column, rows or columns of pages, merged or separated. Night paper that keeps photos as they are, or a dark theme with white pages.
+- **Moving around.** Type `to 7` in the command palette (Ctrl Shift P), use the ruler at the side, thumbnails or the outline. Back returns you to where you were.
+- **Editing.** Change a line of text in the document's own font, add text, highlight, draw, sign, comment, insert pictures. Every mark is a standard PDF annotation that other readers show too.
+- **Pages.** Reorder, cut and paste, rotate, extract, merge, save as PNG.
+- **Library.** Each folder on disk is a shelf. A document opens where you left it.
+- **Languages.** Ukrainian and English. Commands work in both.
+
+## Limits
+
+- Edited text and cut pictures are covered with a white patch, the original stays in the file underneath. Do not use this to hide confidential data.
+- Text is edited one line at a time.
+- No form filling, OCR, or password protection.
+- The installer is not code signed, so Windows SmartScreen will warn about it.
+
+## Build
+
+You need Rust and, on Windows, Visual Studio Build Tools for C++.
+
+```
+cargo build --release
+```
+
+Put `lib/win/pdfium.dll` next to `space-pdf.exe`. Releases are cross-compiled from Linux:
+
+```
+cargo build --release --target x86_64-pc-windows-gnu
+makensis setup.nsi
+```
+
+The core is Rust on top of [PDFium](https://pdfium.googlesource.com/pdfium/), the window is [Tauri 2](https://tauri.app), the interface is plain JavaScript. How the parts fit together is described in [docs/architecture.md](docs/architecture.md) (in Russian).
+
+## Third-party parts
+
+PDFium, the Onest typeface and the Liberation fonts come with their own licences, all in [`lib/`](lib). The licence for Space.pdf itself has not been chosen yet.

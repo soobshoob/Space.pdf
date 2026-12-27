@@ -1,0 +1,71 @@
+Unicode true
+!include MUI2.nsh
+!include LogicLib.nsh
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PDFEditorApp"
+Name "Space.pdf"
+OutFile "dist\Space-pdf-Setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\Space-pdf"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+!define MUI_ICON "icons\icon.ico"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\space-pdf.exe"
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "Ukrainian"
+!insertmacro MUI_LANGUAGE "English"
+LangString NOWV ${LANG_UKRAINIAN} "Для роботи потрібен Microsoft Edge WebView2 Runtime. У Windows 11 він уже є. Відкрити сторінку завантаження Microsoft?"
+LangString NOWV ${LANG_ENGLISH} "The app needs Microsoft Edge WebView2 Runtime. Windows 11 already has it. Open the Microsoft download page?"
+Section
+  SetOutPath "$INSTDIR"
+  File "dist\Space-pdf\space-pdf.exe"
+  File "dist\Space-pdf\pdfium.dll"
+  File "dist\Space-pdf\WebView2Loader.dll"
+  File /r "dist\Space-pdf\licenses"
+  CreateShortcut "$SMPROGRAMS\Space.pdf.lnk" "$INSTDIR\space-pdf.exe"
+  WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf" "" "PDF"
+  WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf\shell\open\command" "" '"$INSTDIR\space-pdf.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFEditorApp.pdf" ""
+  WriteRegStr HKCU "Software\PDFEditorApp\Capabilities" "ApplicationName" "Space.pdf"
+  WriteRegStr HKCU "Software\PDFEditorApp\Capabilities" "ApplicationDescription" "Space.pdf"
+  WriteRegStr HKCU "Software\PDFEditorApp\Capabilities\FileAssociations" ".pdf" "PDFEditorApp.pdf"
+  WriteRegStr HKCU "Software\RegisteredApplications" "PDFEditorApp" "Software\PDFEditorApp\Capabilities"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  ; Прежнее имя программы: убрать её файлы и ярлык. Ключи реестра те же, поэтому выбор «открывать PDF этой программой» остаётся.
+  StrCpy $1 "$LOCALAPPDATA\Programs\PDF Editor"
+  Delete "$1\pdf-editor.exe"
+  Delete "$1\pdfium.dll"
+  Delete "$1\WebView2Loader.dll"
+  Delete "$1\uninstall.exe"
+  RMDir /r "$1\licenses"
+  RMDir "$1"
+  Delete "$SMPROGRAMS\PDF Editor.lnk"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "Space.pdf"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.7.0"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\space-pdf.exe"
+  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+  ${EndIf}
+  ${If} $0 == ""
+    MessageBox MB_YESNO|MB_ICONINFORMATION "$(NOWV)" IDNO +2
+    ExecShell "open" "https://developer.microsoft.com/microsoft-edge/webview2/"
+  ${EndIf}
+  System::Call 'shell32::SHChangeNotify(i 0x8000000, i 0, p 0, p 0)'
+SectionEnd
+Section "Uninstall"
+  Delete "$SMPROGRAMS\Space.pdf.lnk"
+  Delete "$INSTDIR\space-pdf.exe"
+  Delete "$INSTDIR\pdfium.dll"
+  Delete "$INSTDIR\WebView2Loader.dll"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir /r "$INSTDIR\licenses"
+  RMDir "$INSTDIR"
+  DeleteRegKey HKCU "Software\Classes\PDFEditorApp.pdf"
+  DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFEditorApp.pdf"
+  DeleteRegKey HKCU "Software\PDFEditorApp"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "PDFEditorApp"
+  DeleteRegKey HKCU "${KEY}"
+SectionEnd

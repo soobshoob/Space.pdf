@@ -1,0 +1,49 @@
+[package]
+name = "space-pdf"
+version = "0.7.0"
+edition = "2021"
+default-run = "space-pdf"
+
+[lib]
+name = "pdfcore"
+
+[features]
+default = ["app"]
+app = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:open", "dep:tauri-build"]
+devserver = ["dep:tiny_http"]
+
+[[bin]]
+name = "space-pdf"
+path = "src/main.rs"
+required-features = ["app"]
+
+[[bin]]
+name = "devserver"
+path = "src/bin/devserver.rs"
+required-features = ["devserver"]
+
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.8"
+memmap2 = "0.9"
+png = "0.17"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+base64 = "0.22"
+tauri = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
+open = { version = "5", optional = true }
+tiny_http = { version = "0.12", optional = true }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

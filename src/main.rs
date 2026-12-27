@@ -1,0 +1,90 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use serde_json::{json, Value};
+use std::sync::Mutex;
+use tauri::{http, DragDropEvent, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
+
+/// Файл из командной строки открывается сразу, не дожидаясь окна.
+struct Startup(Mutex<Option<std::thread::JoinHandle<Value>>>);
+
+fn open_early(path: String) -> Value {
+    match pdfcore::call("open", &json!({ "path": path })) { Ok(v) => v, Err(e) => json!({ "error": e, "path": path }) }
+}
+
+#[tauri::command]
+async fn call(win: WebviewWindow, cmd: String, args: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| native(&win, &cmd, &args))).unwrap_or_else(|_| Err("panic".into()))).await.map_err(|e| e.to_string())?
+}
+
+fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
+    let ok = |r: tauri::Result<()>| r.map(|_| Value::Null).map_err(|e| e.to_string());
+    let text = |k: &str| a[k].as_str().unwrap_or("").to_string();
+    match cmd {
+        "startup" => {
+            let early = win.state::<Startup>().0.lock().unwrap().take();
+            Ok(early.and_then(|h| h.join().ok()).unwrap_or(Value::Null))
+        }
+        "ready" => { ok(win.show())?; ok(win.set_focus()) }
+        "drag" => ok(win.start_dragging()),
+        "min" => ok(win.minimize()),
+        "max" => ok(if win.is_maximized().unwrap_or(false) { win.unmaximize() } else { win.maximize() }),
+        "full" => ok(win.set_fullscreen(a["on"].as_bool().unwrap_or(!win.is_fullscreen().unwrap_or(false)))),
+        "title" => ok(win.set_title(&text("text"))),
+        "quit" => ok(win.destroy()),
+        "pick" => {
+            let f = win.dialog().file().set_parent(win);
+            let f = if a["kind"].as_str() == Some("image") { f.add_filter("PNG, JPEG", &["png", "jpg", "jpeg", "webp", "bmp"]) } else { f.add_filter("PDF", &["pdf"]) };
+            let list = if a["many"].as_bool() == Some(true) { f.blocking_pick_files().unwrap_or_default() } else { f.blocking_pick_file().into_iter().collect() };
+            Ok(json!(list.into_iter().map(|p| p.to_string()).collect::<Vec<_>>()))
+        }
+        "target" => {
+            let ext = if a["ext"].as_str() == Some("png") { "png" } else { "pdf" };
+            let f = win.dialog().file().set_parent(win).add_filter(ext.to_uppercase(), &[ext]).set_file_name(text("name"));
+            Ok(json!(f.blocking_save_file().map(|p| p.to_string())))
+        }
+        "url" => {
+            let u = text("url");
+            if !["http://", "https://", "mailto:"].iter().any(|s| u.starts_with(s)) { return Err("url".into()); }
+            open::that_detached(u).map(|_| Value::Null).map_err(|e| e.to_string())
+        }
+        _ => pdfcore::call(cmd, a),
+    }
+}
+
+fn main() {
+    let early = std::env::args().skip(1).find(|a| !a.starts_with('-')).map(|p| std::thread::spawn(move || open_early(p)));
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Startup(Mutex::new(early)))
+        .register_asynchronous_uri_scheme_protocol("pdf", |_, req, responder| {
+            tauri::async_runtime::spawn_blocking(move || {
+                // Запрос обязан получить ответ, даже если ядро упало на странице: иначе очередь плиток в окне встанет навсегда.
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pdfcore::tile(req.uri().query().unwrap_or("")))).unwrap_or_else(|_| Err("panic".into()));
+                let (code, body) = match r { Ok(b) => (200, b), Err(e) => (404, e.into_bytes()) };
+                responder.respond(http::Response::builder().status(code).header("Content-Type", "image/bmp").header("Cache-Control", "no-store").header("Access-Control-Allow-Origin", "*").body(body).unwrap());
+            });
+        })
+        .invoke_handler(tauri::generate_handler![call])
+        .setup(|app| {
+            let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("Space.pdf")
+                .inner_size(1280.0, 860.0)
+                .min_inner_size(520.0, 420.0)
+                .decorations(false)
+                .shadow(true)
+                .visible(false)
+                // без этого WebView2 не отдаёт странице щипок на тачпаде; само увеличение делает интерфейс
+                .zoom_hotkeys_enabled(true)
+                .build()?;
+            // Даже если интерфейс не ответит, окно не останется невидимым.
+            std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); if !win.is_visible().unwrap_or(true) { let _ = win.show(); } });
+            Ok(())
+        })
+        .on_window_event(|win, e| match e {
+            WindowEvent::CloseRequested { api, .. } => { api.prevent_close(); let _ = win.emit("app", json!({ "close": true })); }
+            WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) => { let _ = win.emit("app", json!({ "drop": paths, "x": position.x, "y": position.y })); }
+            _ => {}
+        })
+        .run(tauri::generate_context!())
+        .expect("не удалось запустить окно");
+}
