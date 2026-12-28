@@ -242,7 +242,7 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .bd.pull,.bd.pull *{pointer-events:none!important}
 /* знак и имя программы: синий как у выделения, буквы чернилами */
 .logo{display:inline-flex;align-items:center;gap:.42em;font-size:19px;font-weight:540;letter-spacing:-.012em;line-height:1;color:var(--ink);white-space:nowrap}
-.logo svg{width:1.14em;height:1.14em;fill:#2c62e8;flex:none}.night .logo svg{fill:#568cff}
+.logo svg,.logo img{width:1.22em;height:1.22em;flex:none}
 .lib>.logo{position:absolute;left:24px;top:14px;height:44px;pointer-events:none}
 .lib header p{margin:7px 0 0;font-size:15px;color:var(--soft)}
 .box>.logo{font-size:34px;padding:6px 0 2px}
@@ -305,7 +305,7 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 #hint{position:fixed;z-index:40;max-width:360px;padding:6px 12px;border-radius:14px;font-size:13px;line-height:1.35;overflow-wrap:anywhere;pointer-events:none;opacity:0;visibility:hidden}#hint.up{opacity:1;visibility:visible;transition:opacity .12s}
 input[type=checkbox]{appearance:none;flex:none;margin:0;width:42px;height:24px;border-radius:12px;background:var(--tick);position:relative;transition:background .18s}input[type=checkbox]::before{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:9px;background:var(--paper);box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s}input[type=checkbox]:checked{background:var(--ink)}input[type=checkbox]:checked::before{transform:translateX(18px)}
 .logo em,.devt{font-style:normal;font-size:12px;font-weight:600;line-height:20px;padding:0 8px;border-radius:10px;background:#ff9d4d;color:#17181a;letter-spacing:0}.devt{margin-right:8px;pointer-events:none}
-.dev .logo svg{fill:#e2701f}.dev .night .logo svg{fill:#ff9d4d}
+.dev .logo svg{fill:#e2701f}.dev .night .logo svg{fill:#ff9d4d}.logo svg.mono{fill:currentColor!important}
 .lib>.logo em{display:none}
 #panel>.ovl{inset:0;z-index:9}.ovl>*{position:fixed;z-index:8}
 /* Раскрывающиеся панели в теме Liquid Glass прозрачны одинаково везде. Сильное размытие и поправка яркости держат текст читаемым и над белой страницей, и над тёмной полкой. */
@@ -320,3 +320,4 @@ input[type=checkbox]{appearance:none;flex:none;margin:0;width:42px;height:24px;b
 .hr{appearance:none;width:100%;height:14px;margin:0;border-radius:7px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}.hr::-webkit-slider-thumb{appearance:none;width:20px;height:20px;border-radius:10px;background:none;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.25)}
 .ha{display:flex;align-items:center;gap:10px;font-size:14px}.ha input{flex:1;min-width:0;height:20px;margin:0;accent-color:var(--ink)}.ha output{min-width:42px;text-align:right}
 .hx{display:flex;align-items:center;gap:8px}.hx>i{width:34px;height:34px;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(125,131,140,.5);flex:none}.hx input{flex:1;min-width:0;height:36px;border:0;border-radius:18px;background:var(--press);padding:0 14px;font-variant-numeric:tabular-nums}.hx .t{width:36px;height:36px}
+.facts .lk{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px}

@@ -7,7 +7,9 @@
 
 A fast PDF editor for Windows. Pages lie on one continuous canvas over blurred glass made from your wallpaper, the glass panels can be hidden, and recent files stand on shelves as office binders. It also shows Word, Excel and PowerPoint files.
 
-[Українською](README.uk.md) | [Download](https://github.com/soobshoob/Space.pdf/releases/latest)
+[Українською](README.uk.md) | [Download](https://github.com/soobshoob/Space.pdf/releases/latest) | [License](LICENSE.md)
+
+I believe software is becoming personal: you say what you need, and AI makes it. Space.pdf was made that way, AI did the development. I share it here without advertising and without a price. Use it and change it freely. Do not sell it or pass it off as your own.
 
 ![Library with binders on a shelf](docs/library.png)
 
@@ -39,6 +41,30 @@ A fast PDF editor for Windows. Pages lie on one continuous canvas over blurred g
 - No form filling, OCR, or password protection.
 - The installer is not code signed, so Windows SmartScreen will warn about it.
 
+## Install and set up
+
+Everything below is free. Nobody may charge you for installing or setting up the program.
+
+You need Windows 10 or 11, 64-bit. Windows 11 already has the Microsoft WebView2 component the program needs. If it is missing, the installer offers to open the Microsoft download page.
+
+**With the installer**
+
+1. Download `Space-pdf-Setup.exe` from [the latest release](https://github.com/soobshoob/Space.pdf/releases/latest) and run it. Administrator rights are not needed.
+2. The file is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+3. Open Space.pdf from the Start menu.
+
+To update, run the new installer over the old version. The library and settings stay. To remove the program, use Windows Settings → Apps.
+
+**Without installing**
+
+Download `Space.pdf-<version>-portable.zip`, unpack the whole folder and run `space-pdf.exe`. Keep the files next to it.
+
+**First settings**
+
+- **Language, theme, program icon:** the button with sliders at the top right. The icon can be colour or black and white.
+- **Open all PDFs in Space.pdf:** open the command palette (Ctrl Shift P), run **Open PDF files with Space.pdf**. In the Windows page that opens, click the row under `.pdf`, choose Space.pdf and confirm.
+- **All commands:** Ctrl Shift P. Type what you need, in English or Ukrainian.
+
 ## Build
 
 You need Rust and, on Windows, Visual Studio Build Tools for C++.
@@ -56,6 +82,16 @@ makensis setup.nsi
 
 The core is Rust on top of [PDFium](https://pdfium.googlesource.com/pdfium/), the window is [Tauri 2](https://tauri.app), the interface is plain JavaScript. How the parts fit together is described in [docs/architecture.md](docs/architecture.md) (in Russian).
 
-## Third-party parts
+Icons and logos are laid out by `python3 gen/logo.py`, the list of third-party licenses by `python3 gen/licenses.py`.
 
-PDFium, the Onest typeface and the Liberation fonts come with their own licences, all in [`lib/`](lib). The licence for Space.pdf itself has not been chosen yet.
+## License
+
+Space.pdf is source available: you can read the source, change it and share it free of charge, at work too. Selling the program or charging for its installation is not allowed, the name and the author must stay. The full terms are in [LICENSE.md](LICENSE.md) ([Ukrainian](LICENSE.uk.md)).
+
+Parts made by other people keep their own licenses: PDFium, the Onest and Liberation fonts, the Rust libraries and others. They are listed with full texts in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+
+## The Space family
+
+- [Space.desk](https://github.com/soobshoob/Space.desk): a desktop shell for Windows
+- [Space.explore](https://github.com/soobshoob/Space.explore): a file manager
+- [Space.tools (Backpack)](https://github.com/soobshoob/backpack): a set of tools

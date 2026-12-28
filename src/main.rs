@@ -3,6 +3,8 @@ use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::{http, DragDropEvent, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+#[cfg(windows)]
+mod badge;
 
 /// Файл из командной строки открывается сразу, не дожидаясь окна.
 struct Startup(Mutex<Option<std::thread::JoinHandle<Value>>>);
@@ -60,6 +62,7 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
             #[cfg(windows)] { if a["ask"].as_bool() == Some(true) { deflt::offer()?; } return Ok(json!(deflt::is())); }
             #[cfg(not(windows))] Ok(json!(false))
         }
+        "icon" => { #[cfg(windows)] badge::set(win.hwnd().map_err(|e| e.to_string())?.0 as isize, a["mono"].as_bool() == Some(true)); Ok(Value::Null) }
         "url" => {
             let u = text("url");
             if !["http://", "https://", "mailto:"].iter().any(|s| u.starts_with(s)) { return Err("url".into()); }

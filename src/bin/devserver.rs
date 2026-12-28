@@ -16,7 +16,7 @@ fn main() {
             (200, "application/json", r.to_string().into_bytes())
         } else {
             let f = format!("ui{}", if path == "/" { "/index.html" } else { path });
-            let kind = if f.ends_with("js") { "text/javascript" } else if f.ends_with("css") { "text/css" } else if f.ends_with("html") { "text/html; charset=utf-8" } else { "application/octet-stream" };
+            let kind = if f.ends_with("js") { "text/javascript" } else if f.ends_with("css") { "text/css" } else if f.ends_with("svg") { "image/svg+xml" } else if f.ends_with("html") { "text/html; charset=utf-8" } else { "application/octet-stream" };
             match std::fs::read(&f) { Ok(b) => (200, kind, b), Err(_) => (404, "text/plain", vec![]) }
         };
         let _ = q.respond(Response::from_data(body).with_status_code(code).with_header(Header::from_bytes("Content-Type", kind).unwrap()).with_header(Header::from_bytes("Cache-Control", "no-store").unwrap()));

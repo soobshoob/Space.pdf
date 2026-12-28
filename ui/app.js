@@ -15,16 +15,17 @@ const TILE = TI ? TI.convertFileSrc('tile', 'pdf') : '/tile';
 const $ = s => document.querySelector(s), B = document.body;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true, glass: true, clear: 70, fill: null, fa: 1, mine: [] }, store.get('cfg', {}));
+const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true, glass: true, clear: 70, fill: null, fa: 1, mine: [], icon: 'color' }, store.get('cfg', {}));
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.20';
+const VERSION = '0.21';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 /** Сборка для проб: свои данные, метка в окне, без назначения программой по умолчанию. */
 const DEV = !!window.SPACE_DEV, NAME = DEV ? 'Space.pdf Dev' : 'Space.pdf';
 if (DEV) document.documentElement.classList.add('dev');
-const LOGO = `<span class="logo" role="img" aria-label="${NAME}"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf${DEV ? '<em>Dev</em>' : ''}</span>`;
+/** Знак программы: цветной рисунок семьи Space или он же одним цветом. У Dev он оранжевый. */
+const LOGO = () => `<span class="logo" role="img" aria-label="${NAME}">${cfg.icon !== 'mono' && !DEV ? '<img src="space-pdf.svg" alt="">' : `<svg viewBox="0 0 512 512" aria-hidden="true"${cfg.icon === 'mono' ? ' class="mono"' : ''}><path d="M80 192A32 32 0 0 1 16 192V129A113 113 0 0 1 129 16H192A32 32 0 0 1 192 80H129A49 49 0 0 0 80 129ZM432 192A32 32 0 0 0 496 192V129A113 113 0 0 0 383 16H320A32 32 0 0 0 320 80H383A49 49 0 0 1 432 129ZM80 320A32 32 0 0 0 16 320V383A113 113 0 0 0 129 496H192A32 32 0 0 0 192 432H129A49 49 0 0 1 80 383ZM432 320A32 32 0 0 1 496 320V383A113 113 0 0 1 383 496H320A32 32 0 0 1 320 432H383A49 49 0 0 0 432 383Z"/></svg>`}Space.pdf${DEV ? '<em>Dev</em>' : ''}</span>`;
 let doc = null;           // { id, name, path, password, count }
 let pages = [], saved = pages, undo = [], redo = [];
 let Z = 1, tool = 'select', erase = false, zen = false, hidden = false, panel = null, tab = 'pages';
@@ -42,7 +43,7 @@ const D = {
   fitw: 'M3 12h18M6 8.500L2.500 12 6 15.500M18 8.500l3.500 3.500-3.500 3.500', fitp: 'M6 3h12v18H6zM12 7v10M9.500 9.300L12 6.800l2.500 2.500M9.500 14.700l2.500 2.500 2.500-2.500',
   focus: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M9 7.500h6v9H9z',
   unfull: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
-  github: 'M9 19c-4.500 1.400-4.500-2.500-6-3m12 5v-3.500c0-1 .1-1.400-.5-2 2.800-.3 5.500-1.400 5.500-6a4.600 4.600 0 0 0-1.300-3.200 4.200 4.200 0 0 0-.1-3.200s-1.100-.3-3.500 1.300a12.300 12.300 0 0 0-6.200 0C6.500 2.800 5.400 3.100 5.400 3.100a4.200 4.200 0 0 0-.1 3.200A4.600 4.600 0 0 0 4 9.500c0 4.600 2.700 5.700 5.500 6-.6.6-.6 1.200-.5 2V21',
+  link: 'M14 5h5v5M19 5l-8.500 8.500M18 14v5H5V6h5',
   copy: 'M9 9h10v10H9zM5 15V5h10', move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
   insL: 'M14 5h6v14h-6zM4 12h7M7.500 8.500v7', insR: 'M4 5h6v14H4zM13 12h7M16.500 8.500v7', cut: 'M6 6l12 12M18 6L6 18M4.500 4.500a2 2 0 1 0 3 3 2 2 0 0 0-3-3M4.500 16.500a2 2 0 1 0 3 3 2 2 0 0 0-3-3',
   rack: 'M5 3v18M19 3v18M5 8h14M5 14h14M5 20h14M8 8V4h2.500v4M11.500 8V5h2v3M8 14v-4h3v4', gridS: 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z',
@@ -738,7 +739,7 @@ function libSets() {
 }
 function libHtml(isHome) {
   const any = store.get('recent', []).length, v = cfg.lib;
-  return `<div class="lib ${isHome ? 'home' : 'g thick'} ${v === 'rack' || !any ? 'rk' : ''}">${LOGO}<header><div><h1>${t.lib}</h1><p>${t.homeT}</p></div><span>${isHome ? '' : `<button class="btn quiet todoc" data-a="shut">${ic(D.back)}${t.toDoc}</button>`}<button class="btn solid" data-a="open">${t.open}</button></span></header>`
+  return `<div class="lib ${isHome ? 'home' : 'g thick'} ${v === 'rack' || !any ? 'rk' : ''}">${LOGO()}<header><div><h1>${t.lib}</h1><p>${t.homeT}</p></div><span>${isHome ? '' : `<button class="btn quiet todoc" data-a="shut">${ic(D.back)}${t.toDoc}</button>`}<button class="btn solid" data-a="open">${t.open}</button></span></header>`
     + (any ? `<div class="seek"><label class="sk">${ic(D.find)}<input id="lq" type="search" placeholder="${t.libFind}" aria-label="${t.libFind}" autocomplete="off" spellcheck="false" value="${esc(libQ)}"></label><label class="so">${t.sortT}${pick('ls', Object.entries(t.sorts), cfg.sort, t.sortT)}</label><span class="vs">${['rack', 'tiles', 'small', 'list'].map((k, i) => tb('libv:' + k, [D.rack, D.grid, D.gridS, D.list][i], t.libv[i], v === k ? 'lit' : '')).join('')}</span></div>` : '')
     + `<div id="lb">${libBody()}</div></div>`;
 }
@@ -768,7 +769,11 @@ function cover() {
 }
 const three = (list, act, on, names, extra = () => '') => `<div class="three">${list.map((v, i) => `<button data-a="${act}:${v}" aria-pressed="${on === v}" class="${on === v ? 'solid' : 'quiet'}">${extra(i)}${names[i]}</button>`).join('')}</div>`;
 const glassHtml = () => `<label>${t.glass}<input type="checkbox" id="glass" ${cfg.glass ? 'checked' : ''}></label>${cfg.glass ? `<label class="ln">${t.glassT}<input type="range" id="clear" min="0" max="100" value="${cfg.clear}" style="width:120px"></label>` : ''}`;
-const langHtml = () => `<div class="ln">${t.lang}<span style="display:flex;gap:6px">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button class="pill ${cfg.lang === k ? 'solid' : 'quiet'}" data-a="lang:${k}">${n}</button>`).join('')}</span></div>`;
+/** Градиент нравится не всем: значок можно сделать чёрно-белым. */
+const appIcon = () => win('icon', { mono: cfg.icon === 'mono' }).catch(() => {});
+const iconHtml = () => `<div class="ln">${t.icon}${pick('ic', Object.entries(t.icons), cfg.icon, t.icon)}</div>`;
+const site = p => win('url', { url: 'https://github.com/soobshoob/Space.pdf' + p }).catch(fail);
+const langHtml = () => iconHtml() + `<div class="ln">${t.lang}<span style="display:flex;gap:6px">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button class="pill ${cfg.lang === k ? 'solid' : 'quiet'}" data-a="lang:${k}">${n}</button>`).join('')}</span></div>`;
 /** Настройки при открытой модели: страницам незачем быть здесь, а тема, стекло, место панели и язык нужны. */
 const view3Html = () => `<div class="g thick view"><small>${t.m3.back}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${glassHtml()}<div class="ln">${t.m3.dock}${pick('dk', ['bottom', 'left', 'top', 'right'].map(k => [k, t.dockTo[k]]), cfg.dock, t.m3.dock)}</div>${langHtml()}</div>`;
 const viewHtml = () => `<div class="g thick view"><small>${t.order}</small>${three(['col', 'rows', 'cols'], 'arr', cfg.arr, t.arr, i => ic(D.arr[i], '0 0 40 34'))}
@@ -875,7 +880,7 @@ const act = {
   s3help: () => show('box', `<b>${t.m3.helpT}</b><dl class="facts keys3">${t.m3.keys.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><div class="fl"><button class="btn solid" data-a="shut">${t.done}</button></div>`),
   solid() { const i = pages.findIndex(p => solids.has(p.doc + ':' + p.index)); if (i >= 0) openSolid(pages[solids.has(pages[cur]?.doc + ':' + pages[cur]?.index) ? cur : i].uid, 0); },
   async default() { if (await win('default', {}).catch(() => false)) return say(t.defOk); say(t.defT); defWait = true; win('default', { ask: true }).catch(fail); },
-  about: () => show('box', `${LOGO}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}</dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.github)}github.com/soobshoob</button></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl">${DEV ? '' : `<button class="btn quiet" data-a="do:default">${t.def}</button>`}<button class="btn solid" data-a="shut">${t.done}</button></div>`),
+  about: () => show('box', `${LOGO()}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}</dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.link)}github.com/soobshoob</button></dd><dt>${t.aboutL}</dt><dd>${t.aboutLT}<span class="lk"><button data-a="licence">${ic(D.link)}${t.aboutLR}</button><button data-a="parts">${ic(D.link)}${t.aboutLP}</button></span></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl">${DEV ? '' : `<button class="btn quiet" data-a="do:default">${t.def}</button>`}<button class="btn solid" data-a="shut">${t.done}</button></div>`),
   async picture() {
     if (TI) { const l = await win('pick', { kind: 'image' }); if (l?.[0]) addImage(TILE + '?img=' + encodeURIComponent(l[0]), null, /\.jpe?g$/i.test(l[0])); return; }
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addImage(URL.createObjectURL(i.files[0]), null, i.files[0].type === 'image/jpeg'); i.click();
@@ -1359,6 +1364,7 @@ addEventListener('resize', () => { const s = doc && spot(), f = s && !flying && 
 /* ---------- нажатия в панелях ---------- */
 const hand = {
   github: () => act.github(),
+  licence: () => site(`/blob/main/LICENSE${cfg.lang === 'uk' ? '.uk' : ''}.md`), parts: () => site('/blob/main/THIRD-PARTY-LICENSES.txt'),
   lib: () => { document.activeElement?.blur(); if (panel === 'lib') show(null); else shelve(); }, bind: i => { libAt = +i; show(doc ? 'lib' : null); },
   do: k => { const e = $('#tl'); e.classList.add('shut'); document.activeElement?.blur(); e.addEventListener('pointerleave', () => e.classList.remove('shut'), { once: true }); act[k](); },
   bold: () => style({ b: cfg.bold = !cfg.bold }), ital: () => style({ i: cfg.ital = !cfg.ital }),
@@ -1401,6 +1407,7 @@ document.addEventListener('input', e => {
     case 'deskd': cfg.deskd = e.target.checked; keep(); chrome(); ruler(); break;
     case 'glass': act.glass(e.target.checked); show('view'); break;
     case 'clear': cfg.clear = +v; keep(); wallTint(); break;
+    case 'ic': cfg.icon = v; keep(); appIcon(); document.querySelectorAll('.logo').forEach(x => { x.outerHTML = LOGO(); }); break;
     case 'dk': cfg.dock = v; keep(); chrome(); break;
     case 's3pos': solidCut({ ...S3.cut, pos: v / 1000 }); solidAt(); break;
     case 'rad': cfg.rad = +v; keep(); break;
@@ -1488,7 +1495,7 @@ window.__app = { get solid() { return S3; }, open, api, wire, goTo: i => goTo(i)
   chrome(); show(null);
   wallStart();
   if (TI) window.__TAURI__?.event.listen('app', ({ payload: p }) => { if (p.moved) { wall.at = p.moved; wallMove(); } if (p.close) quit(); if (p.drop) dropped(p.drop, p.x, p.y); });
-  win('ready'); // сразу: скрытое окно не рисует кадры, ждать их здесь нельзя
+  appIcon(); win('ready'); // сразу: скрытое окно не рисует кадры, ждать их здесь нельзя
   const r = await win('startup').catch(() => null);
   if (r?.id) shown(r); else if (r?.error) broken(r.error, r.path);
 })();
