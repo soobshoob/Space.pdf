@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.17';
+const VERSION = '0.18';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 /** Сборка для проб: свои данные, метка в окне, без назначения программой по умолчанию. */
 const DEV = !!window.SPACE_DEV, NAME = DEV ? 'Space.pdf Dev' : 'Space.pdf';
@@ -40,6 +40,7 @@ const MARK = ['#ffe14d', '#8ff0c0', '#ffb3c7', '#a9d4ff'], PEN = ['#ff5b35', '#2
 const D = {
   cube: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12v9M12 12L4 7.500', ruler: 'M3.500 15.500l12-12 5 5-12 12zM7.500 11.500l2 2M10 9l2.800 2.800M12.500 6.500l2 2', cut3: 'M4 7.500L12 3l8 4.500v9L12 21l-8-4.500zM4 16.500L20 7.500', flip: 'M12 3v18M9 7l-5 5 5 5zM15 7l5 5-5 5z',
   fitw: 'M3 12h18M6 8.500L2.500 12 6 15.500M18 8.500l3.500 3.500-3.500 3.500', fitp: 'M6 3h12v18H6zM12 7v10M9.500 9.300L12 6.800l2.500 2.500M9.500 14.700l2.500 2.500 2.500-2.500',
+  focus: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M9 7.500h6v9H9z',
   unfull: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
   github: 'M9 19c-4.500 1.400-4.500-2.500-6-3m12 5v-3.500c0-1 .1-1.400-.5-2 2.800-.3 5.500-1.400 5.500-6a4.600 4.600 0 0 0-1.300-3.200 4.200 4.200 0 0 0-.1-3.200s-1.100-.3-3.500 1.300a12.300 12.300 0 0 0-6.200 0C6.500 2.800 5.400 3.100 5.400 3.100a4.200 4.200 0 0 0-.1 3.200A4.600 4.600 0 0 0 4 9.500c0 4.600 2.700 5.700 5.500 6-.6.6-.6 1.200-.5 2V21',
   copy: 'M9 9h10v10H9zM5 15V5h10', move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
@@ -526,7 +527,17 @@ function pageCam(i, y = null) {
   const cy = y != null ? y + vh * .2 / s : tall ? (vh / 2 - 76) / s : h / 2;
   return { x: L.x[i] + w / 2, y: L.y[i] + cy, z };
 }
-function goTo(i, y = null, note = true) { if (!pages[i]) return; if (note) mark(); fly(pageCam(i, y), pages[i].uid); }
+/** Страница, вписанная в окно, в середине. Одно и то же положение для команды «до 7», линейки, кнопки, двойного щелчка, миниатюр и ссылок.
+ *  Очень длинный лист (таблица, лента) вписывается по ширине и встаёт началом вверх. */
+function focusCam(i) {
+  const [w, h] = dims(pages[i]), zw = Math.max(vw - 200, vw * .6) / ppt(w), zh = Math.max(vh - 120, vh * .6) / ppt(h), long = zh < zw * .3, z = Math.max(.05, Math.min(8, long ? zw : zh, zw));
+  return { x: L.x[i] + w / 2, y: L.y[i] + (long ? (vh / 2 - 76) / ppt(z) : h / 2), z };
+}
+const inFocus = (i = cur, a = cam()) => { if (!pages[i]) return false; const b = focusCam(i), k = ppt(); return Math.abs(a.z / b.z - 1) < .02 && Math.abs(a.x - b.x) * k < 12 && Math.abs(a.y - b.y) * k < 12; };
+function focus(i = cur, note = true) {
+  if (!pages[i]) return; leaveLib(); if (note) mark(); sel = null; noteOpen = null; repaint(); fly(focusCam(i), pages[i].uid);
+}
+function goTo(i, y = null, note = true) { if (!pages[i]) return; if (y == null) return focus(i, note); if (note) mark(); fly(pageCam(i, y), pages[i].uid); }
 
 /* ---------- шкала-линейка ---------- */
 const rc = $('#ruler'), tip = $('#tip');
@@ -576,11 +587,15 @@ function tipAt(cy) {
 const thumb = (p, width) => { const [w, h] = dims(p), s = width * devicePixelRatio / w; return `${TILE}?id=${p.doc}&i=${p.index}&r=${p.rot}&p=${pap()}&s=${s.toFixed(5)}&x=0&y=0&w=${Math.round(w * s)}&h=${Math.round(h * s)}`; };
 rc.addEventListener('pointermove', e => {
   if (!doc) return; hover = e.offsetY; const q = tipAt(e.offsetY);
-  if (scrub) { const [w, h] = dims(pages[q.i]), c = cam(); setCam({ x: cfg.arr === 'col' ? c.x : L.x[q.i] + w / 2, y: L.y[q.i] + (cfg.arr === 'cols' ? .5 : q.f) * h, z: Z }); }
+  if (scrub && Math.abs(e.clientY - scrubY) > 4) scrubbed = true;
+  if (scrub && scrubbed) { stop(); const [w, h] = dims(pages[q.i]); setCam({ x: L.x[q.i] + w / 2, y: L.y[q.i] + (cfg.arr === 'cols' ? .5 : q.f) * h, z: focusCam(q.i).z }); }
   ruler();
 });
-rc.addEventListener('pointerdown', e => { if (!doc) return; const q = tipAt(e.offsetY); mark(); stop(); scrub = true; rc.setPointerCapture(e.pointerId); const [w, h] = dims(pages[q.i]); fly({ x: cfg.arr === 'col' ? cam().x : L.x[q.i] + w / 2, y: L.y[q.i] + (cfg.arr === 'cols' ? .5 : q.f) * h, z: Z }, pages[q.i].uid); });
-rc.addEventListener('pointerup', () => { scrub = false; if (doc && !flying) light(pages[cur].uid); });
+// Щелчок по шкале ставит страницу в фокус; если вести, документ листается в том же масштабе, а при отпускании страница встаёт ровно.
+let scrubY = 0, scrubbed = false;
+rc.addEventListener('pointerdown', e => { if (!doc) return; const q = tipAt(e.offsetY); scrub = true; scrubbed = false; scrubY = e.clientY; rc.setPointerCapture(e.pointerId); focus(q.i); });
+rc.addEventListener('pointerup', () => { if (scrub && scrubbed && doc) fly(focusCam(cur), pages[cur].uid); scrub = false; });
+rc.addEventListener('pointercancel', () => { scrub = false; });
 rc.addEventListener('pointerleave', () => { if (scrub) return; hover = null; tip.hidden = true; tip.dataset.i = ''; ruler(); });
 rc.addEventListener('keydown', e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); goTo(Math.max(0, Math.min(pages.length - 1, cur + d)), null, false); } });
 function marksOf() {
@@ -595,7 +610,7 @@ function marksOf() {
 /* ---------- панели ---------- */
 function chrome() {
   rst = null;
-  B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', glassOn() && 'glass', S3 && 'solid3', doc?.m3 && 'm3', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
+  B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', glassOn() && 'glass', S3 && 'solid3', doc?.m3 && 'm3', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', (panel === 'lib' || layered && doc) && 'inlib'].filter(Boolean).join(' ');
   document.documentElement.lang = cfg.lang;
   $('#tl').innerHTML = doc ? `<button class="g pill" data-a="lib" title="${esc(t.lib)}"><span>${esc(doc.name)}</span>${dirty() ? '<i></i>' : ''}</button><nav class="menu">${menus()}</nav>` : '';
   $('#tr').innerHTML = (DEV ? '<em class="devt">Dev</em>' : '') + `<button class="g t" data-a="view" aria-label="${t.c.prefs}" title="${t.c.prefs}" style="margin-right:8px">${ic(D.view)}</button>` + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
@@ -619,7 +634,7 @@ function bar() {
       + sep + tb('undo', D.undo, t.undo) + '</div>';
   }
   $('#barwrap').innerHTML = sub + `<div class="g bar" id="bar">${GRIP()}`
-    + (doc?.view ? `<i class="tag ${doc.view}">${TAG[doc.view]}</i><span class="ro">${t.viewOnly}</span><button class="btn quiet" data-a="do:saveas">${t.c.savepdf}</button>${can('exact') ? `<button class="btn quiet" data-a="do:exact" title="${esc(doc.own ? t.exactT : t.quickT)}">${label('exact')}</button>` : ''}` : [['select', D.sel], ['text', D.text], ['marker', D.mark], ['pen', D.pen], ['note', D.note], ['sign', D.sign]].map(([k, d]) => tb('tool:' + k, d, t.tools[k], tool === k ? 'on' : '')).join('')) + sep + tb('cmd', D.find, t.all) + tb('zen', zen ? D.unfull : D.full, zen ? t.zenExit : t.zen) + '</div>';
+    + (doc?.view ? `<i class="tag ${doc.view}">${TAG[doc.view]}</i><span class="ro">${t.viewOnly}</span><button class="btn quiet" data-a="do:saveas">${t.c.savepdf}</button>${can('exact') ? `<button class="btn quiet" data-a="do:exact" title="${esc(doc.own ? t.exactT : t.quickT)}">${label('exact')}</button>` : ''}` : [['select', D.sel], ['text', D.text], ['marker', D.mark], ['pen', D.pen], ['note', D.note], ['sign', D.sign]].map(([k, d]) => tb('tool:' + k, d, t.tools[k], tool === k ? 'on' : '')).join('')) + sep + tb('cmd', D.find, t.all) + tb('do:whole', D.focus, t.c.whole) + tb('zen', zen ? D.unfull : D.full, zen ? t.zenExit : t.zen) + '</div>';
   Glass(document);
   scroll.style.cursor = erase ? 'cell' : { pen: 'crosshair', marker: 'text', text: 'text', note: 'copy' }[tool] || '';
 }
@@ -649,23 +664,25 @@ function shelves() {
   shelfEye = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('far', !e.isIntersecting)), { root: l, rootMargin: '60% 0px' });
   l.querySelectorAll('.shelf').forEach(e => shelfEye.observe(e));
 }
-/** Настройки в библиотеке открываются поверх полок: полки остаются на месте. Страничных пунктов здесь нет. */
-const inLib = () => !S3 && (panel === 'lib' || !doc), libSetOn = () => !!$('#libset');
-function libSet(on) { $('#libset')?.remove(); if (on) document.body.insertAdjacentHTML('beforeend', `<div id="libset"><div class="back" data-a="shut"></div>${view3Html()}</div>`); }
+/** Настройки, команды и окна, вызванные из библиотеки, ложатся поверх полок. Закрылись, и библиотека на месте, что бы ни было открыто под ней: PDF, Word или модель. */
+let layered = false;
+const libEl = () => $('#panel>.lib'), leaveLib = () => { if (doc && libEl()) { layered = false; show(null); } };
 function show(k, html = '') {
-  if (k === 'view' && inLib()) return libSet(true); libSet(false);
-  panel = k; const P = $('#panel'); B.classList.toggle('inlib', k === 'lib'); if (!k || k === 'lib') setTimeout(shelves, 0);
+  const P = $('#panel'), over = ['view', 'cmd', 'box'].includes(k) && !!libEl(); $('#panel>.ovl')?.remove();
+  if (!k && layered) { layered = false; panel = doc ? 'lib' : null; return; }
+  layered = over; panel = k; B.classList.toggle('inlib', k === 'lib' || over && !!doc); if (!k || k === 'lib') setTimeout(shelves, 0);
   if (!k) { P.innerHTML = doc ? '' : home(); if (hits.list.length && doc) { hits = { q: '', list: [], at: -1 }; repaint(); } counter(); return; }
+  const put = h => { if (over) P.insertAdjacentHTML('beforeend', `<div class="ovl">${h}</div>`); else P.innerHTML = h; };
   const back = '<div class="back" data-a="shut"></div>';
   if (k === 'lib') { libQ = ''; P.innerHTML = libHtml(); }
   if (k === 'nav') P.innerHTML = back + `<div class="g thick side"><header><label class="go">${ic(D.goto)}<input id="pn" inputmode="numeric" placeholder="${t.goPh}, 1–${pages.length}" aria-label="${t.goPh}" autocomplete="off"></label><div class="tabs"><button data-a="tab:pages" class="${tab === 'pages' ? 'on' : 'quiet'}">${t.pages}</button><button data-a="tab:contents" class="${tab === 'contents' ? 'on' : 'quiet'}">${t.contents}</button></div></header><div class="list scr" id="list"></div></div>`;
-  if (k === 'view') P.innerHTML = back + (S3 ? view3Html() : viewHtml());
-  if (k === 'cmd') P.innerHTML = back + `<div class="g thick palette"><label>${ic(D.find)}<input id="cmd" placeholder="${t.cmdPh}" aria-label="${t.cmdPh}" autocomplete="off" spellcheck="false" value="${esc(html)}"></label><div class="list scr" id="cl"></div></div>`;
+  if (k === 'view') put(back + (S3 || over ? view3Html() : viewHtml()));
+  if (k === 'cmd') put(back + `<div class="g thick palette"><label>${ic(D.find)}<input id="cmd" placeholder="${t.cmdPh}" aria-label="${t.cmdPh}" autocomplete="off" spellcheck="false" value="${esc(html)}"></label><div class="list scr" id="cl"></div></div>`);
   if (k === 'find') P.innerHTML = `<div class="g thick find"><input id="fq" placeholder="${t.findPh}" aria-label="${t.findPh}" autocomplete="off" value="${esc(hits.q)}"><span id="fn"></span>${tb('hit:-1', D.up, t.less)}${tb('hit:1', D.down, t.more)}${tb('shut', D.x, t.close)}</div>`;
-  if (k === 'box') P.innerHTML = back + `<div class="g thick box">${html}</div>`;
+  if (k === 'box') put(back + `<div class="g thick box">${html}</div>`);
   if (k === 'nav') { navList(); $('#list').onscroll = () => navList(); const s = tab === 'pages' ? cur * 150 - 120 : 0; $('#list').scrollTop = s; }
   if (k === 'cmd') { ci = 0; cmdList(); }
-  P.querySelector('input:not([type=range]):not([type=checkbox])')?.focus(); counter();
+  const f = (over ? $('#panel>.ovl') : P).querySelector('input:not([type=range]):not([type=checkbox])'); f?.focus(); if (k === 'cmd') f.setSelectionRange(f.value.length, f.value.length); counter();
 }
 /** Путь папки от её места на полке до середины экрана. */
 function toMiddle(b) {
@@ -773,7 +790,7 @@ const COMMANDS = [
   ['edit', [['undo', D.undo, 'Ctrl Z'], ['redo', D.redo, 'Ctrl Y'], ['text', D.text, '', 'add text додати текст шрифт font'], ['marker', D.mark, '', 'highlight виділити'], ['pen', D.pen, '', 'shapes'], ['note', D.note], ['sign', D.sign, '', 'підпис'], ['eraser', D.erase], ['picture', D.img, '', 'image photo картинка ілюстрація']]],
   ['pages', [['order', D.pages, '', 'reorder thumbnails'], ['merge', D.merge, '', 'об’єднати merge'], ['extract', D.out, '', 'split розділити'], ['delete', D.trash], ['rotate', D.rot], ['insert', D.plus]]],
   ['nav', [['goto', D.goto, 'Ctrl G', 'go to goto до на'], ['find', D.find, 'Ctrl F', 'search пошук'], ['contents', D.list, '', 'outline закладки'], ['back', D.back, 'Alt ←'], ['fwd', D.fwd, 'Alt →'], ['first', D.up, 'Ctrl Home'], ['last', D.down, 'Ctrl End']]],
-  ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.fitp, 'Ctrl 9'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['solid', D.cube, '', '3d модель model'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ'], ['prefs', D.view, '', 'settings параметри вигляд view']]],
+  ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.focus, 'Ctrl 9', 'фокус сторінка цілком focus whole page fit'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['solid', D.cube, '', '3d модель model'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ'], ['prefs', D.view, '', 'settings параметри вигляд view']]],
   ['about', [['about', D.info], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
 /** Меню просмотра 3D: только то, что относится к модели, и общие настройки. */
@@ -802,9 +819,9 @@ function cmdList() {
   const add = (g, d, name, hint, run) => { let x = groups.at(-1); if (!x || x.g !== g) groups.push(x = { g, h: '' }); const i = cl.push(run) - 1; x.h += `<button class="row ${i === ci ? 'sel' : ''}" data-a="run:${i}">${ic3(d)}<span>${esc(name)}</span><em>${hint}</em></button>`; };
   const go = doc && !S3 && q.match(/^(?:(?:go\s*to|goto|to|до|на|перейти(?:\s+(?:на|до))?|сторінка|стор\.?|page)\s*(\d*)|(\d+))$/);
   if (go) { const n = +(go[1] || go[2] || 0); if (n >= 1 && n <= pages.length) add(t.goG, D.goto, t.goPage + n, 'Enter', () => { show(null); goTo(n - 1); }); else add(t.goG, D.goto, n ? t.goNo + pages.length : t.goHint + pages.length, '', () => {}); }
-  for (const k in VERB) { const m = doc && !S3 && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
+  for (const k in VERB) { const m = doc && !S3 && !layered && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
   for (const [g, items] of cmds()) for (const [k, d, hint = '', x = ''] of items) {
-    if (!doc && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about', 'default'].includes(k)) continue; if (!can(k)) continue;
+    if ((!doc || layered) && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about', 'default', ...(layered ? ['prefs', 'dock'] : [])].includes(k)) continue; if (!can(k)) continue;
     if (!q || [T.uk.c[k], T.en.c[k], T.uk.g[g], T.en.g[g], x].join(' ').toLowerCase().includes(q)) add(t.g[g], d, label(k), hint || tick(k), () => { show(null); act[k](); });
   }
   // Слово, которого нет среди команд, скорее всего ищут в самом документе.
@@ -832,7 +849,7 @@ const act = {
   async rotate(l = [cur]) { await finish(); picked = null; const s = new Set(l); commit(pages.map((p, i) => s.has(i) ? { ...p, rot: (p.rot + 1) % 4, annots: p.annots.map(a => map(a, turn(dims(p)[1]), 1)) } : p)); },
   insert() { const [w, h] = dims(pages[cur]), n = pages.slice(); n.splice(cur + 1, 0, { uid: ++uid, doc: 0, index: 0, rot: 0, w, h, annots: [], seen: true }); commit(n); goTo(cur + 1); },
   text: () => setTool('text'), marker: () => setTool('marker'), pen: () => setTool('pen'), note: () => setTool('note'), sign: () => setTool('sign'), eraser() { if (doc.view) return say(t.viewOnly); if (tool !== 'marker' && tool !== 'pen') setTool('pen'); erase = true; bar(); }, undo: () => step(true), redo: () => step(false),
-  zen() { zen = !zen; hidden = false; if (zen) { tool = 'select'; erase = false; } win('full', { on: zen }); chrome(); repaint(); if (zen) wake(4500); say(zen ? S3 ? t.zenOn3 : t.zenOn : t.zenOff); }, fit() { const s = spot(); s.z = Math.min(8, (vw - 60) / ppt(cfg.arr === 'col' ? L.W : dims(pages[cur])[0])); s.dx = dims(pages[cur])[0] / 2; fly(toCam(s)); }, whole() { const [w, h] = dims(pages[cur]); fly({ x: L.x[cur] + w / 2, y: L.y[cur] + h / 2, z: fitZ(cur) }); },
+  zen() { zen = !zen; hidden = false; if (zen) { tool = 'select'; erase = false; } win('full', { on: zen }); chrome(); repaint(); if (zen) wake(4500); say(zen ? S3 ? t.zenOn3 : t.zenOn : t.zenOff); }, fit() { const s = spot(); s.z = Math.min(8, (vw - 60) / ppt(cfg.arr === 'col' ? L.W : dims(pages[cur])[0])); s.dx = dims(pages[cur])[0] / 2; fly(toCam(s)); }, whole: () => focus(),
   col: () => setArr('col'), rows: () => setArr('rows'), cols: () => setArr('cols'), split() { cfg.split = !cfg.split; keep(); chrome(); relay(); }, night() { cfg.paper = cfg.paper === 'night' ? 'white' : 'night'; keep(); chrome(); repaint(); draw(); }, dock() { cfg.dock = NEXT[cfg.dock]; keep(); chrome(); },
   lang: () => lang(cfg.lang === 'uk' ? 'en' : 'uk'),
   glass(v) { cfg.glass = v == null ? !cfg.glass : v; keep(); chrome(); wallShow(); ruler(); },
@@ -851,7 +868,7 @@ const act = {
   },
   async images() { const p = pic && pages.find(p => p.uid === pic.u); if (!p?.doc) return say(t.pickPic); const f = await win('target', { ext: 'png', name: base() + ' ' + (pages.indexOf(p) + 1) + ' ' + t.pg.picName + '.png' }); if (f) api('images', { id: p.doc, index: p.index, path: f, only: pic.i }).then(r => say(r.count ? t.saved : t.imgNone), fail); }
 };
-function lang(k) { cfg.lang = k; keep(); t = T[k]; chrome(); if (libSetOn()) { show(doc ? 'lib' : null); libSet(true); } else if (panel === 'view') show('view'); else if (!doc) show(null); repaint(); ruler(); }
+function lang(k) { cfg.lang = k; keep(); t = T[k]; chrome(); if (layered) { const k = panel; layered = false; $('#panel>.ovl')?.remove(); show(doc ? 'lib' : null); show(k); } else if (panel === 'view') show('view'); else if (!doc) show(null); repaint(); ruler(); }
 
 /* ---------- файлы ---------- */
 const base = () => doc.name.replace(/\.[a-z]{3,4}$/i, '');
@@ -890,7 +907,7 @@ function shown(r, password) {
   // Документ открывается так, как его оставили: страница, масштаб и раскладка.
   const rec = store.get('recent', []).find(x => x.path === r.path), i = rec ? Math.min(rec.page, pages.length - 1) : 0, v = rec?.view;
   if (v) { cfg.arr = v.arr || 'col'; cfg.per = v.per || cfg.per; cfg.split = !!v.split; keep(); }
-  doc.cover = rec?.cover; closeSolid(); lay(); chrome(); show(null); first(i);
+  doc.cover = rec?.cover; closeSolid(); lay(); layered = false; chrome(); show(null); first(i);
   if (v?.z) { calm = -1; setCam({ x: cam().x, y: L.y[i] + (vh / 2 - 72) / ppt(v.z), z: v.z }); }
   setTimeout(cover, 700);
   win('title', { text: r.name + ' — ' + NAME }); scroll.focus(); recent();
@@ -1030,8 +1047,14 @@ let drag = null, space = false, editing = null;
 const onSheet = (p, x, y) => { const [w, h] = dims(p), k = 34 / ppt(); return [Math.max(2, Math.min(w - Math.min(k, w / 2), x)), Math.max(Math.min(k, h / 2), Math.min(h - 2, y))]; };
 const busy = v => B.classList.toggle('busy', v);
 scroll.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+let finger = false; // пальцем по экрану: щелчки обрабатывает прокрутка, поэтому двойное касание ловится отдельно
+scroll.addEventListener('dblclick', e => { if (!finger || !doc || tool !== 'select') return; const h = under(e); if (h?.in) focus(h.n.i); });
+/** Номер щелчка подряд. У pointerdown поле detail всегда ноль, поэтому счёт свой. */
+let clicks = 0, clickWas = null;
+addEventListener('pointerdown', e => { const w = clickWas; clicks = w && e.button === w.b && e.timeStamp - w.t < 500 && Math.hypot(e.clientX - w.x, e.clientY - w.y) < 6 ? clicks + 1 : 1; clickWas = { b: e.button, t: e.timeStamp, x: e.clientX, y: e.clientY }; clearTimeout(menuT); }, true);
+let menuT; // меню страницы ждёт, не будет ли второго щелчка
 scroll.addEventListener('pointerdown', async e => {
-  if (!doc || e.pointerType === 'touch' && !e.isPrimary) return;
+  finger = e.pointerType === 'touch'; if (!doc || finger && !e.isPrimary) return;
   stop(); if (e.target.closest('.nt button,.nt .card,.nt .pop,.typing')) return;
   if (pgSel?.menu || pic) { if (pgSel) pgSel.menu = false; pic = null; selCls(); repaint(); }
   finish(); if (noteOpen) { noteOpen = null; repaint(); }
@@ -1057,14 +1080,17 @@ scroll.addEventListener('pointerdown', async e => {
     const g = picked && picked.u === p.uid && p.annots.find(a => a.id === picked.id);
     if (g && g.k !== 'hl') { const b = bounds(g); if (Math.hypot(x - b[2] - m, y - b[3] - m) < 14 / ppt()) { drag = { k: 'scale', n, i: n.i, a: g, b }; scroll.setPointerCapture(e.pointerId); return; } }
     const a = [...p.annots].reverse().find(a => a.k !== 'hl' && a.k !== 'note' && !(a.k === 'edit' && p.rot) && (touches(a, x, y, m) || g === a && inBox(bounds(a), x, y, m)));
-    if (a) { if (e.detail === 2 && a.k === 'edit') { tool = 'text'; bar(); return typeBlock(n, a, false, [e.clientX, e.clientY]); } if (e.detail === 2 && a.k === 'text') { tool = 'text'; Object.assign(cfg, { font: a.font || 'sans', bold: !!a.b, ital: !!a.i, size: Math.round(a.size) }); bar(); return type(n, a); } picked = { u: p.uid, id: a.id }; sel = null; repaint(); drag = { k: 'move', n, i: n.i, a, from: [x, y] }; scroll.setPointerCapture(e.pointerId); return; }
+    if (a) { if (clicks === 2 && a.k === 'edit') { tool = 'text'; bar(); return typeBlock(n, a, false, [e.clientX, e.clientY]); } if (clicks === 2 && a.k === 'text') { tool = 'text'; Object.assign(cfg, { font: a.font || 'sans', bold: !!a.b, ital: !!a.i, size: Math.round(a.size) }); bar(); return type(n, a); } picked = { u: p.uid, id: a.id }; sel = null; repaint(); drag = { k: 'move', n, i: n.i, a, from: [x, y] }; scroll.setPointerCapture(e.pointerId); return; }
   }
   if (picked) { picked = null; repaint(); }
-  const start = { u: p.uid, x, y, cx: e.clientX, cy: e.clientY, shift: e.shiftKey }; drag = { k: 'sel', start, clicks: e.detail }; scroll.setPointerCapture(e.pointerId);
+  // Двойной щелчок ставит страницу в фокус. На уже вписанной странице он выделяет слово.
+  const twice = tool === 'select' && clicks === 2 && !e.shiftKey, held = twice && inFocus(n.i);
+  if (twice && !held) { if (h.in) focus(n.i); return; }
+  const start = { u: p.uid, x, y, cx: e.clientX, cy: e.clientY, shift: e.shiftKey }; drag = { k: 'sel', start, clicks }; scroll.setPointerCapture(e.pointerId);
   const a = await textOf(p); if (!drag || drag.start !== start) return;
-  const c = charAt(a, x, y); drag.over = c.d < 60; if (!a.length) return;
+  const c = charAt(a, x, y); if (held && (!a.length || c.d > 8)) { drag = null; sel = null; repaint(); return; } drag.over = c.d < 60; if (!a.length) return;
   if (start.shift && sel) sel.b = { u: p.uid, k: c.k };
-  else if (e.detail === 2) { const wd = k => /[\p{L}\p{N}_'’-]/u.test(String.fromCodePoint(a[k * 5] || 32)); let k = Math.min(c.k, a.length / 5 - 1); if (!wd(k) && k) k--; let s = k, f = k; while (s > 0 && wd(s - 1)) s--; while (f < a.length / 5 && wd(f)) f++; sel = { a: { u: p.uid, k: s }, b: { u: p.uid, k: f } }; }
+  else if (clicks === 2) { const wd = k => /[\p{L}\p{N}_'’-]/u.test(String.fromCodePoint(a[k * 5] || 32)); let k = Math.min(c.k, a.length / 5 - 1); if (!wd(k) && k) k--; let s = k, f = k; while (s > 0 && wd(s - 1)) s--; while (f < a.length / 5 && wd(f)) f++; sel = { a: { u: p.uid, k: s }, b: { u: p.uid, k: f } }; }
   else sel = { a: { u: p.uid, k: c.k }, b: { u: p.uid, k: c.k } };
   for (const q of nodes.values()) { shade(q); textOf(q.p); }
 });
@@ -1136,7 +1162,8 @@ const up = e => {
       const a = h && tool === 'select' && h.p.annots.find(a => a.k === 'hl' && touches(a, h.x, h.y, 0)); if (a) { picked = { u: h.p.uid, id: a.id }; repaint(); }
       else if (tool === 'select') {
         const q = h?.in && spinPics(h.p).filter(q => inBox(q.r, h.x, h.y)).sort((a, b) => (a.r[2] - a.r[0]) * (a.r[3] - a.r[1]) - (b.r[2] - b.r[0]) * (b.r[3] - b.r[1]))[0];
-        pic = q ? { u: h.p.uid, i: q.i, r: q.r } : null; pgSel = h?.in && !q ? { u: h.p.uid, menu: true, x: h.x, y: h.y } : null; selCls(); repaint();
+        pic = q ? { u: h.p.uid, i: q.i, r: q.r } : null; pgSel = h?.in && !q ? { u: h.p.uid, menu: false, x: h.x, y: h.y } : null; selCls(); repaint();
+        if (pgSel) { const w = pgSel; clearTimeout(menuT); menuT = setTimeout(() => { if (pgSel === w && !drag && !flying) { w.menu = true; repaint(); } }, 260); }
       }
     } else if (tool === 'marker' && sel) {
       const add = new Map(); for (const p of pages) { const r = selRects(p); if (r.length) add.set(p.uid, { k: 'hl', id: ++uid, c: cfg.ink, rects: r, note: '' }); }
@@ -1306,8 +1333,10 @@ function wake(ms = 2200) {
 addEventListener('pointermove', e => { if (zen && (e.movementX || e.movementY)) wake(); }, { passive: true });
 $('#peek').addEventListener('pointerenter', () => { hidden = false; B.classList.remove('hide'); });
 $('#barwrap').addEventListener('pointerleave', () => { if (zen && tool === 'select' && !drag) setTimeout(() => zen && !$('#barwrap').matches(':hover') && B.classList.add('hide'), 500); });
-let libT; addEventListener('resize', () => { clearTimeout(libT); libT = setTimeout(() => { if (cfg.lib === 'rack' && (panel === 'lib' || !doc)) show(doc ? 'lib' : null); }, 150); });
-addEventListener('resize', () => { const s = doc && spot(); vw = innerWidth; vh = innerHeight; if (doc && calm >= 0) first(calm); else if (s) { size(); restore(s); } });
+let libT; addEventListener('resize', () => { clearTimeout(libT); libT = setTimeout(() => { if (cfg.lib === 'rack' && !layered && (panel === 'lib' || !doc)) show(doc ? 'lib' : null); }, 150); });
+// Окно, став больше, успевает само сдвинуть прокрутку, поэтому положение берётся из последнего кадра до этого.
+let eye = null; scroll.addEventListener('scroll', () => { eye = doc ? { c: cam(), i: cur } : null; }, { passive: true });
+addEventListener('resize', () => { const s = doc && spot(), f = s && !flying && eye && inFocus(eye.i, eye.c) && eye; vw = innerWidth; vh = innerHeight; if (doc && calm >= 0) first(calm); else if (f) setCam(focusCam(f.i)); else if (s) { size(); restore(s); } });
 
 /* ---------- нажатия в панелях ---------- */
 const hand = {
@@ -1315,7 +1344,7 @@ const hand = {
   lib: () => { document.activeElement?.blur(); if (panel === 'lib') show(null); else shelve(); }, bind: i => { libAt = +i; show(doc ? 'lib' : null); },
   do: k => { const e = $('#tl'); e.classList.add('shut'); document.activeElement?.blur(); e.addEventListener('pointerleave', () => e.classList.remove('shut'), { once: true }); act[k](); },
   bold: () => style({ b: cfg.bold = !cfg.bold }), ital: () => style({ i: cfg.ital = !cfg.ital }),
-  cmd: () => show('cmd'), view: () => libSetOn() ? libSet(false) : show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (libSetOn()) return libSet(false); if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
+  cmd: () => show('cmd'), view: () => show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
   min: () => win('min'), max: () => win('max'), quit, tool: setTool, shape: v => { cfg.shape = +v; erase = false; keep(); bar(); }, color: c => { if (tool === 'marker') cfg.ink = c; else cfg.pen = c; erase = false; keep(); bar(); if (typeNow?.block) typeNow.set({ c }); else if (typeNow) { typeNow.a.c = c; typeNow.a.dirty = true; typeNow.fit(); } },
   dash: v => { cfg.dash = !!+v; keep(); bar(); }, width: v => { cfg.w = +v; keep(); bar(); }, sides: v => { cfg.sides = Math.max(3, Math.min(12, cfg.sides + +v)); keep(); bar(); }, erase: () => { erase = !erase; bar(); },
   solid: v => { const [u, i] = v.split(':'); openSolid(u, i); }, s3close: leave3, s3view: k => S3.v.view(k), s3fit: () => S3.v.fit(),
@@ -1410,7 +1439,7 @@ addEventListener('keydown', e => {
   if (f.id === 'pw' && e.key === 'Enter') return run(hand.pw);
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && doc && !typeNow && !panel) { const k = e.key.toLowerCase(), has = pic || picked && pages.find(p => p.uid === picked.u)?.annots.find(a => a.id === picked.id)?.k === 'img'; if (k === 'v' && imgClip) return run(pasteImg); if (has && (k === 'c' || k === 'x')) return run(() => picDo(k === 'c' ? 'copy' : 'cut')); }
   if (S3 && !field && solidKey(e)) return e.preventDefault();
-  if (e.key === 'Escape') return run(() => { if (panel || libSetOn()) hand.shut(); else if (noteOpen) { document.activeElement.blur(); noteOpen = null; repaint(); } else if (erase) { erase = false; bar(); } else if (zen) act.zen(); else { sel = picked = pgSel = pic = null; tool = 'select'; hidden = false; chrome(); repaint(); } });
+  if (e.key === 'Escape') return run(() => { if (panel) hand.shut(); else if (noteOpen) { document.activeElement.blur(); noteOpen = null; repaint(); } else if (erase) { erase = false; bar(); } else if (zen) act.zen(); else { sel = picked = pgSel = pic = null; tool = 'select'; hidden = false; chrome(); repaint(); } });
   if (e.key === 'F11') return run(act.zen);
   if (m && (e.code === 'KeyK' || e.shiftKey && e.code === 'KeyP')) return run(() => show(panel === 'cmd' ? null : 'cmd'));
   if (m && e.code === 'KeyO') return run(act.open);

@@ -3,7 +3,7 @@
 const xe = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const CHEV = '<svg class="cv" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4.500 6 8l3.500-3.500"/></svg>';
 /** Кнопка со списком. Ведёт себя как <select>: у неё есть value, а выбор присылает событие input. */
-const pick = (id, list, now, name) => `<button type="button" class="sel" id="${id}" value="${xe(now)}" data-list="${xe(JSON.stringify(list))}" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="${xe(name)}"><span>${xe((list.find(x => x[0] === now) || list[0])[1])}</span>${CHEV}</button>`;
+const pick = (id, list, now, name) => `<button type="button" class="pick" id="${id}" value="${xe(now)}" data-list="${xe(JSON.stringify(list))}" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="${xe(name)}"><span>${xe((list.find(x => x[0] === now) || list[0])[1])}</span>${CHEV}</button>`;
 
 let dropNow = null, dropWas = null;
 function dropShut() {
@@ -37,10 +37,10 @@ function dropOpen(b) {
 // Фокус остаётся там, где был: текст, который сейчас набирают, не закрывается от выбора шрифта.
 addEventListener('pointerdown', e => { dropWas = null; tipHide(); if (!dropNow || e.target.closest('#drop')) return; e.preventDefault(); e.stopImmediatePropagation(); dropShut(); }, true);
 addEventListener('mousedown', e => { if (e.target.closest?.('#drop,#dropback')) e.preventDefault(); }, true);
-addEventListener('click', e => { const b = e.target.closest?.('.sel'); if (b && !(dropWas === b && e.detail)) dropOpen(b); dropWas = null; });
+addEventListener('click', e => { const b = e.target.closest?.('.pick'); if (b && !(dropWas === b && e.detail)) dropOpen(b); dropWas = null; });
 let dropType = '', dropTypeT;
 addEventListener('keydown', e => {
-  tipHide(); const b = e.target.closest?.('.sel');
+  tipHide(); const b = e.target.closest?.('.pick');
   if (!dropNow) { if (b && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); e.stopImmediatePropagation(); dropOpen(b); } return; }
   const { i, list } = dropNow, go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: list.length - 1, PageUp: 0, PageDown: list.length - 1 }[e.key];
   if (e.key === 'Tab') return dropShut();

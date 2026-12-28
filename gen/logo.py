@@ -24,15 +24,16 @@ def save(name, vb, body): open(f'brand/{name}.svg', 'w').write(f'<svg xmlns="htt
 for n, c, t in (('light', BLUE, INK), ('dark', GLOW, PAPER)):
     save(f'space-pdf-logo-{n}', f'0 0 {round(end + 5)} 100', f'<path fill="{c}" d="{M}" transform="translate(0 2)"/><path fill="{t}" d="{W}"/>')
     save(f'space-pdf-mark-{n}', '0 0 96 96', f'<path fill="{c}" d="{M}"/>')
-big = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="24" y="24" width="464" height="464" rx="112" fill="{INK}"/><path fill="{GLOW}" d="{mark(124, 124, 264, 88, 34, 54)}"/></svg>'
+# Значок программы: одни скобки почти во всё поле. С тёмной плиткой на тёмной панели были видны только маленькие скобки, и значок казался меньше соседних.
+big = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="{GLOW}" d="{mark(16, 16, 480, 184, 66, 100)}"/></svg>'
 open('icons/icon.svg', 'w').write(big)
 cairosvg.svg2png(big.encode(), write_to='icons/icon.png', output_width=512, output_height=512)
-# мелкие размеры рисуются по пикселям: плитка во весь квадрат, скобки толще
-small = {16: (2, 12, 4, 2, 3), 20: (3, 14, 5, 2, 3), 24: (3, 18, 6, 3, 4), 32: (4, 24, 8, 3, 5), 40: (6, 28, 9, 4, 6), 48: (8, 32, 11, 4, 7)}
+# мелкие размеры рисуются по пикселям: отступ, сторона, рука, толщина, радиус
+small = {16: (1, 14, 5, 2, 3), 20: (1, 18, 7, 2, 4), 24: (1, 22, 8, 3, 5), 32: (1, 30, 11, 4, 6), 40: (1, 38, 14, 5, 8), 48: (1, 46, 17, 6, 9)}
 def png(n):
     if n not in small: return Image.open(io.BytesIO(cairosvg.svg2png(big.encode(), output_width=n, output_height=n))).convert('RGBA')
     o, s, a, t, r = small[n]
-    return Image.open(io.BytesIO(cairosvg.svg2png(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}"><rect width="{n}" height="{n}" rx="{n*.23}" fill="{INK}"/><path fill="{GLOW}" d="{mark(o, o, s, a, t, r)}"/></svg>'.encode(), output_width=n, output_height=n))).convert('RGBA')
+    return Image.open(io.BytesIO(cairosvg.svg2png(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}"><path fill="{GLOW}" d="{mark(o, o, s, a, t, r)}"/></svg>'.encode(), output_width=n, output_height=n))).convert('RGBA')
 sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]; ims = {n: png(n) for n in sizes}
 ims[256].save('icons/icon.ico', sizes=[(n, n) for n in sizes], append_images=[ims[n] for n in sizes[:-1]])
 print('MARK', M)
@@ -63,10 +64,10 @@ open('icons/pdf-file.svg', 'w').write(leaves[256])
 fs = {n: Image.open(io.BytesIO(cairosvg.svg2png(v.encode(), output_width=n, output_height=n))).convert('RGBA') for n, v in leaves.items()}
 fs[256].save('icons/pdf-file.ico', sizes=[(n, n) for n in fs], append_images=[fs[n] for n in fs if n != 256])
 
-# Сборка для проб «Space.pdf Dev»: тот же знак, но тёмный на оранжевом, чтобы на панели задач её нельзя было спутать с рабочей.
-WARM = '#ff9d4d'; swap = lambda v: v.replace(INK, '@').replace(GLOW, INK).replace('@', WARM)
+# Сборка для проб «Space.pdf Dev»: тот же знак, но оранжевый, чтобы на панели задач её нельзя было спутать с рабочей.
+WARM = '#ff9d4d'; swap = lambda v: v.replace(GLOW, WARM)
 def pngd(n):
-    v = big if n not in small else (lambda o, s, a, t, r: f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}"><rect width="{n}" height="{n}" rx="{n*.23}" fill="{INK}"/><path fill="{GLOW}" d="{mark(o, o, s, a, t, r)}"/></svg>')(*small[n])
+    v = big if n not in small else (lambda o, s, a, t, r: f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}"><path fill="{GLOW}" d="{mark(o, o, s, a, t, r)}"/></svg>')(*small[n])
     return Image.open(io.BytesIO(cairosvg.svg2png(swap(v).encode(), output_width=n, output_height=n))).convert('RGBA')
 pngd(512).save('icons/dev.png'); ds = {n: pngd(n) for n in sizes}
 ds[256].save('icons/dev.ico', sizes=[(n, n) for n in sizes], append_images=[ds[n] for n in sizes[:-1]])
