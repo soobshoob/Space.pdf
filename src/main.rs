@@ -73,9 +73,9 @@ mod deflt {
     use windows::{core::{w, HSTRING, PCWSTR}, Win32::{System::{Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED}, Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ}}, UI::Shell::{ApplicationAssociationRegistration, IApplicationAssociationRegistration, SHChangeNotify, AL_EFFECTIVE, AT_FILEEXTENSION, SHCNE_ASSOCCHANGED, SHCNF_IDLIST}}};
     /// Те же записи, что делает установщик. Нужны копии без установки и после переноса папки.
     pub fn offer() -> Result<(), String> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?; let run = format!("\"{}\" \"%1\"", exe.display()); let icon = format!("{},0", exe.display());
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?; let run = format!("\"{}\" \"%1\"", exe.display()); let icon = format!("{},0", exe.display()); let file = format!("{},-32513", exe.display());
         for (key, name, value) in [
-            ("Software\\Classes\\PDFEditorApp.pdf", "", "PDF"), ("Software\\Classes\\PDFEditorApp.pdf\\DefaultIcon", "", icon.as_str()),
+            ("Software\\Classes\\PDFEditorApp.pdf", "", "PDF"), ("Software\\Classes\\PDFEditorApp.pdf\\DefaultIcon", "", file.as_str()),
             // Имя и значок в списке «чем открыть»: без них Windows может показать имя файла.
             ("Software\\Classes\\PDFEditorApp.pdf\\Application", "ApplicationName", "Space.pdf"), ("Software\\Classes\\PDFEditorApp.pdf\\Application", "ApplicationIcon", icon.as_str()), ("Software\\PDFEditorApp\\Capabilities", "ApplicationIcon", icon.as_str()),
             ("Software\\Classes\\Applications\\space-pdf.exe", "FriendlyAppName", "Space.pdf"), ("Software\\Classes\\Applications\\space-pdf.exe\\shell\\open\\command", "", run.as_str()), ("Software\\Classes\\Applications\\space-pdf.exe\\SupportedTypes", ".pdf", ""),

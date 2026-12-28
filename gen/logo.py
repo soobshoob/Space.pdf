@@ -36,3 +36,29 @@ def png(n):
 sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]; ims = {n: png(n) for n in sizes}
 ims[256].save('icons/icon.ico', sizes=[(n, n) for n in sizes], append_images=[ims[n] for n in sizes[:-1]])
 print('MARK', M)
+
+# Значок PDF-файлов: лист с загнутым углом, строки и маленький знак программы в углу. Каждый мелкий размер стоит по пикселям.
+def leaf(n, x, y, w, h, r, f, rows, b, k):
+    """Лист x y w h, скругление r, загиб f; rows: строки (x, y, ширина, толщина); b: знак (x, y, сторона); k: его рамка (отступ, сторона, рука, толщина, радиус)."""
+    e = 1 if n < 64 else n / 96; q = e / 2; X, Y, R, H = x + q, y + q, x + w - q, y + h - q
+    page = f'M{X + r} {Y}H{R - f}L{R} {Y + f}V{H - r}A{r} {r} 0 0 1 {R - r} {H}H{X + r}A{r} {r} 0 0 1 {X} {H - r}V{Y + r}A{r} {r} 0 0 1 {X + r} {Y}Z'
+    fold = f'M{R - f} {Y}V{Y + f - r / 2}A{r / 2} {r / 2} 0 0 0 {R - f + r / 2} {Y + f}H{R}Z'
+    bx, by, bs = b; o, s, a, t, c = k
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}"><defs><linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef1f5"/></linearGradient></defs>'
+        f'<path d="{page}" fill="url(#p)" stroke="#a9b0ba" stroke-width="{e}" stroke-linejoin="round"/><path d="{fold}" fill="#d3d9e1" stroke="#a9b0ba" stroke-width="{e}" stroke-linejoin="round"/>'
+        + ''.join(f'<rect x="{l}" y="{m}" width="{u}" height="{v}" rx="{v / 2 if n > 32 else 0}" fill="#b9c0ca"/>' for l, m, u, v in rows)
+        + f'<rect x="{bx}" y="{by}" width="{bs}" height="{bs}" rx="{bs * .24}" fill="{INK}"/><path fill="{GLOW}" d="{mark(bx + o, by + o, s, a, t, c)}"/></svg>')
+def grow(m):
+    g = lambda *v: tuple(i * m for i in v)
+    return leaf(int(64 * m), *g(8, 2, 48, 60, 4, 14), [g(16, 14, 18, 3), g(16, 22, 32, 3), g(16, 30, 32, 3), g(16, 38, 12, 3), g(16, 46, 12, 3)], g(32, 37, 21), g(4.8, 11.4, 3.8, 1.6, 2.4))
+leaves = {
+    16: leaf(16, 1, 0, 13, 16, 1, 4, [(3, 3, 5, 1), (3, 5, 8, 1)], (4, 6, 9), (2, 5, 2, 1, 1)),
+    20: leaf(20, 2, 0, 16, 20, 1.5, 5, [(5, 4, 5, 1), (5, 6, 10, 1)], (7, 9, 9), (2, 5, 2, 1, 1)),
+    24: leaf(24, 3, 0, 18, 24, 1.5, 6, [(6, 5, 6, 1), (6, 8, 12, 1), (6, 11, 3, 1)], (9, 11, 10), (2, 6, 2, 1, 1.5)),
+    32: leaf(32, 4, 1, 24, 30, 2, 7, [(8, 7, 8, 2), (8, 11, 16, 2), (8, 15, 5, 2)], (13, 16, 13), (3, 7, 2.5, 1, 1.5)),
+    40: leaf(40, 5, 1, 30, 38, 2.5, 9, [(10, 9, 11, 2), (10, 14, 20, 2), (10, 19, 5, 2), (10, 24, 5, 2)], (17, 21, 15), (3.5, 8, 3, 1.3, 2)),
+    48: leaf(48, 6, 1, 36, 46, 3, 11, [(12, 11, 13, 2), (12, 17, 24, 2), (12, 23, 7, 2), (12, 29, 7, 2)], (21, 25, 18), (4, 10, 3.5, 1.5, 2.3)),
+    64: grow(1), 128: grow(2), 256: grow(4)}
+open('icons/pdf-file.svg', 'w').write(leaves[256])
+fs = {n: Image.open(io.BytesIO(cairosvg.svg2png(v.encode(), output_width=n, output_height=n))).convert('RGBA') for n, v in leaves.items()}
+fs[256].save('icons/pdf-file.ico', sizes=[(n, n) for n in fs], append_images=[fs[n] for n in fs if n != 256])
