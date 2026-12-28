@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.12';
+const VERSION = '0.13';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -49,7 +49,11 @@ const D = {
   sh: ['M4 16c3-9 5-9 6-3s3 6 4 1 3-5 6-3', 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M7 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z', 'M12 4l7 4v8l-7 4-7-4V8z'], ln: ['M4 12h16', 'M4 12h3M10.500 12h3M17 12h3'], arr: ['M20 4v25M13 22l7 7 7-7', 'M8 8h24L8 26h24M27 21l5 5-5 5', 'M9 6v22L31 6v22M26 23l5 5 5-5']
 };
 const ic = (d, box = '0 0 24 24') => `<svg class="i" viewBox="${box}" aria-hidden="true"><path d="${d}"/></svg>`;
-const tb = (act, d, name, cls = '') => `<button class="t ${cls}" data-a="${act}" aria-label="${esc(name)}" title="${esc(name)}">${ic(d)}</button>`;
+/** Кубик, на котором закрашена та сторона, с которой смотрим. Виден спереди, слева и сверху. */
+const CUBE = { top: 'M12 3l8 4.500-8 4.500-8-4.500z', left: 'M4 7.500l8 4.500v9l-8-4.500z', front: 'M20 7.500L12 12v9l8-4.500z' };
+const cube = k => `<svg class="i cu" viewBox="0 0 24 24" aria-hidden="true">${Object.entries(CUBE).map(([n, d]) => `<path d="${d}" fill="currentColor" fill-opacity="${k === 'iso' ? { top: .12, left: .75, front: .4 }[n] : n === k ? .85 : 0}"/>`).join('')}</svg>`;
+const ic3 = d => d in CUBE || d === 'iso' ? cube(d) : ic(d);
+const tb = (act, d, name, cls = '') => `<button class="t ${cls}" data-a="${act}" aria-label="${esc(name)}" title="${esc(name)}">${ic3(d)}</button>`;
 
 let toastT;
 /** Островок-уведомление: гаснет сам, смахивается в любую сторону, закрывается крестиком. */
@@ -239,27 +243,34 @@ addEventListener('focus', async () => { if (defWait && await win('default', {}).
 const num = v => v.toLocaleString(cfg.lang === 'uk' ? 'uk-UA' : 'en-US', { maximumFractionDigits: v < 10 ? 3 : 2, useGrouping: false });
 async function openSolid(u, i) {
   const p = pages.find(p => p.uid === +u); if (!p || !doc) return; await finish(); closeSolid(); show(null); doc.m3seen = true;
-  const d = doc, H = $('#solid'); H.hidden = false; H.innerHTML = `<div class="v3"></div><div class="wait3">${t.m3.load}</div>`; B.classList.add('solid3'); S3 = { d, on: null, cut: null, tool: false, v: null };
+  const d = doc, H = $('#solid'); H.hidden = false; H.innerHTML = `<div class="v3"></div><div class="wait3">${t.m3.load}</div>`; S3 = { d, on: null, on3: false, cut: null, tool: false, v: null }; hidden = false; chrome();
   try {
     const r = await fetch(TILE + '?m3=' + encodeURIComponent(JSON.stringify({ path: d.path, password: d.password || '', i: p.index, n: +i }))); if (!r.ok) throw await r.text(); const b = await r.arrayBuffer(); if (S3?.d !== d || doc !== d || S3.v) return;
-    S3.v = new Solid(H.querySelector('.v3'), { onview: k => { if (S3) { S3.on = k; solidBar(); } }, onmeasure: (el, l, v) => { el.innerHTML = `<b>${num(l)} ${t.m3.mm}</b><span>${['X', 'Y', 'Z'].map((n, i) => `${n} ${num(v[i])}`).join('&emsp;')}</span>`; } });
-    S3.v.load(b); H.querySelector('.wait3').remove(); H.insertAdjacentHTML('beforeend', '<div class="d3"></div>'); solidBar(); S3.v.cv.focus({ preventScroll: true }); if (S3.v.m.lost || S3.v.m.warn.includes('prc parts')) say(t.m3.part);
-  } catch (e) { console.error(e); if (S3?.d !== d) return; closeSolid(); say(t.m3.errs[e === 'webgl' ? e : String(e)] || t.m3.errs.other); }
+    S3.v = new Solid(H.querySelector('.v3'), { onview: k => { if (S3) { S3.on = k; if (S3.on3) chrome(); } }, onmeasure: (el, l, v) => { el.innerHTML = `<b>${num(l)} ${t.m3.mm}</b><span>${['X', 'Y', 'Z'].map((n, i) => `${n} ${num(v[i])}`).join('&emsp;')}</span>`; } });
+    solidBar(); S3.v.load(b); S3.on3 = true; H.querySelector('.wait3').remove(); chrome(); S3.v.cv.focus({ preventScroll: true }); if (S3.v.m.lost || S3.v.m.warn.includes('prc parts')) say(t.m3.part);
+  } catch (e) { console.error(e); if (S3?.d !== d) return; leave3(); say(t.m3.errs[e === 'webgl' ? e : String(e)] || t.m3.errs.other); }
 }
 function closeSolid() { if (!S3) return; S3.v?.close(); S3 = null; const H = $('#solid'); H.hidden = true; H.innerHTML = ''; B.classList.remove('solid3'); }
+/** Панель 3D стоит там же, где панель с карандашами, и так же переносится за ручку. */
 function solidBar() {
-  const d = $('#solid .d3'), s = S3, c = s?.cut; if (!d) return; const m = t.m3;
-  d.innerHTML = (c ? `<div class="g thick c3"><span class="ax" role="group" aria-label="${m.axis}">${['X', 'Y', 'Z'].map((n, i) => `<button data-a="s3axis:${i}" aria-pressed="${c.axis === i}" class="pill ${c.axis === i ? 'solid' : 'quiet'}">${n}</button>`).join('')}</span><input type="range" id="s3pos" min="0" max="1000" value="${Math.round(c.pos * 1000)}" aria-label="${m.where}"><output id="s3at"></output>${tb('s3flip', D.flip, m.flip)}</div>` : s.tool ? `<div class="g thick c3 tip3">${m.hint}</div>` : '')
-    + `<div class="g bar"><span class="vw3">${['front', 'top', 'left', 'iso'].map((k, i) => `<button class="pill ${s.on === k ? 'solid' : 'quiet'}" data-a="s3view:${k}" aria-pressed="${s.on === k}" title="${m[k]}, ${i + 1}">${m[k]}</button>`).join('')}</span><i class="sep"></i>${tb('s3fit', D.fitp, m.fit + ', F')}${tb('s3rule', D.ruler, m.ruler + ', L', s.tool ? 'on' : '')}${tb('s3cut', D.cut3, m.cut + ', C', c ? 'on' : '')}<i class="sep"></i><button class="pill quiet pg3" data-a="s3close">${ic(D.back)}${m.page}</button></div>`; solidAt();
+  const s = S3, c = s.cut, m = t.m3, sep = '<span class="sep"></span>', up = c || s.tool;
+  if (s.v) { const e = up ? 52 : 0; s.v.pad = { bottom: [64, 60, 104 + e, 60], top: [104 + e, 60, 40, 60], left: [64, 60, 40, 100 + (c ? 66 : 0)], right: [64, 100 + (c ? 66 : 0), 40, 60] }[cfg.dock]; }
+  $('#barwrap').innerHTML = (!s.on3 ? '' : c ? `<div class="g thick c3"><span class="ax" role="group" aria-label="${m.axis}">${['X', 'Y', 'Z'].map((n, i) => `<button data-a="s3axis:${i}" aria-pressed="${c.axis === i}" class="pill ${c.axis === i ? 'solid' : 'quiet'}">${n}</button>`).join('')}</span><input type="range" id="s3pos" min="0" max="1000" value="${Math.round(c.pos * 1000)}" aria-label="${m.where}"><output id="s3at"></output>${tb('s3flip', D.flip, m.flip)}</div>` : s.tool ? `<div class="g thick c3 tip3">${m.hint}</div>` : '')
+    + `<div class="g bar" id="bar">${GRIP()}` + (s.on3 ? VIEWS3.map((k, i) => tb('s3view:' + k, k, `${m[k]}, ${i + 1}`, s.on === k ? 'on' : '')).join('') + sep + tb('s3fit', D.fitp, m.fit + ', F') + tb('s3rule', D.ruler, m.ruler + ', L', s.tool ? 'on' : '') + tb('s3cut', D.cut3, m.cut + ', C', c ? 'on' : '') + sep : '')
+    + `<button class="pill quiet pg3" data-a="s3close" title="${m.page}">${ic(D.back)}<span>${m.page}</span></button>` + tb('zen', zen ? D.unfull : D.full, zen ? t.zenExit : t.zen) + '</div>';
+  solidAt(); Glass(document);
 }
+const VIEWS3 = ['front', 'top', 'left', 'iso'];
+/** Возврат к странице документа. */
+const leave3 = () => { closeSolid(); chrome(); draw(); };
 /** Положение плоскости в миллиметрах модели. */
-const solidAt = () => { const o = $('#s3at'), c = S3?.cut; if (o && c) { const { lo, hi, unit } = S3.v.m; o.textContent = num((lo[c.axis] + (hi[c.axis] - lo[c.axis]) * c.pos) * unit) + ' ' + t.m3.mm; } };
+const solidAt = () => { const o = $('#s3at'), c = S3?.cut; if (o && c && S3.v) { const { lo, hi, unit } = S3.v.m; o.textContent = num((lo[c.axis] + (hi[c.axis] - lo[c.axis]) * c.pos) * unit) + ' ' + t.m3.mm; } };
 const solidCut = c => { S3.cut = c; S3.v.section(c); };
 /** Первый срез идёт поперёк взгляда и убирает ближнюю половину: разрез виден сразу. */
 const solidAxis = a => { const v = S3.v, q = v.q, z = [2 * (q[0] * q[2] - q[1] * q[3]), 2 * (q[1] * q[2] + q[0] * q[3]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])]; a ??= z.map(Math.abs).indexOf(Math.max(...z.map(Math.abs))); solidCut({ axis: a, pos: .5, flip: z[a] < 0 }); };
 const solidKey = e => {
-  if (!S3 || panel) return false; const k = { Digit1: 'front', Digit2: 'top', Digit3: 'left', Digit4: 'iso' }[e.code]; if (e.key === 'Escape') { if (S3.tool) hand.s3rule(); else if (S3.cut) hand.s3cut(); else closeSolid(); return true; }
-  if (!S3.v || e.ctrlKey || e.metaKey || e.altKey) return false; if (k) hand['s3view'](k); else if (e.code === 'KeyF') hand.s3fit(); else if (e.code === 'KeyL') hand.s3rule(); else if (e.code === 'KeyC') hand.s3cut(); else return false; return true;
+  if (!S3 || panel) return false; const k = { Digit1: 'front', Digit2: 'top', Digit3: 'left', Digit4: 'iso' }[e.code]; if (e.key === 'Escape') { if (S3.tool) hand.s3rule(); else if (S3.cut) hand.s3cut(); else if (zen) act.zen(); else leave3(); return true; }
+  if (!S3.on3 || e.ctrlKey || e.metaKey || e.altKey) return false; if (k) hand['s3view'](k); else if (e.code === 'KeyF') hand.s3fit(); else if (e.code === 'KeyL') hand.s3rule(); else if (e.code === 'KeyC') hand.s3cut(); else return false; return true;
 };
 
 /* ---------- стеклянный фон ---------- */
@@ -583,7 +594,9 @@ function chrome() {
   if (wall.sig !== cfg.paper) { wall.sig = cfg.paper; wallTint(); }
   bar(); counter(); ruler();
 }
+const GRIP = () => `<span class="grip" title="${t.grip}"><svg width="6" height="18" viewBox="0 0 6 18" fill="currentColor" aria-hidden="true"><circle cx="1.500" cy="3" r="1.300"/><circle cx="4.500" cy="3" r="1.300"/><circle cx="1.500" cy="9" r="1.300"/><circle cx="4.500" cy="9" r="1.300"/><circle cx="1.500" cy="15" r="1.300"/><circle cx="4.500" cy="15" r="1.300"/></svg></span>`;
 function bar() {
+  if (S3) return solidBar();
   const pen = tool === 'pen', mk = tool === 'marker', tx = tool === 'text', sep = '<span class="sep"></span>';
   let sub = '';
   if (pen || mk || tx) {
@@ -597,7 +610,7 @@ function bar() {
       + (pen && !erase && cfg.shape === 3 ? sep + `<div class="range" style="gap:2px">${t.sides}${tb('sides:-1', D.minus, t.less)}<b style="font-weight:500;min-width:18px;text-align:center">${cfg.sides}</b>${tb('sides:1', D.plus, t.more)}</div>` : '')
       + sep + tb('undo', D.undo, t.undo) + '</div>';
   }
-  $('#barwrap').innerHTML = sub + `<div class="g bar" id="bar"><span class="grip" title="${t.grip}"><svg width="6" height="18" viewBox="0 0 6 18" fill="currentColor" aria-hidden="true"><circle cx="1.500" cy="3" r="1.300"/><circle cx="4.500" cy="3" r="1.300"/><circle cx="1.500" cy="9" r="1.300"/><circle cx="4.500" cy="9" r="1.300"/><circle cx="1.500" cy="15" r="1.300"/><circle cx="4.500" cy="15" r="1.300"/></svg></span>`
+  $('#barwrap').innerHTML = sub + `<div class="g bar" id="bar">${GRIP()}`
     + (doc?.view ? `<i class="tag ${doc.view}">${TAG[doc.view]}</i><span class="ro">${t.viewOnly}</span><button class="btn quiet" data-a="do:saveas">${t.c.savepdf}</button>${can('exact') ? `<button class="btn quiet" data-a="do:exact" title="${esc(doc.own ? t.exactT : t.quickT)}">${label('exact')}</button>` : ''}` : [['select', D.sel], ['text', D.text], ['marker', D.mark], ['pen', D.pen], ['note', D.note], ['sign', D.sign]].map(([k, d]) => tb('tool:' + k, d, t.tools[k], tool === k ? 'on' : '')).join('')) + sep + tb('cmd', D.find, t.all) + tb('zen', zen ? D.unfull : D.full, zen ? t.zenExit : t.zen) + '</div>';
   Glass(document);
   scroll.style.cursor = erase ? 'cell' : { pen: 'crosshair', marker: 'text', text: 'text', note: 'copy' }[tool] || '';
@@ -634,7 +647,7 @@ function show(k, html = '') {
   const back = '<div class="back" data-a="shut"></div>';
   if (k === 'lib') { libQ = ''; P.innerHTML = libHtml(); }
   if (k === 'nav') P.innerHTML = back + `<div class="g thick side"><header><label class="go">${ic(D.goto)}<input id="pn" inputmode="numeric" placeholder="${t.goPh}, 1–${pages.length}" aria-label="${t.goPh}" autocomplete="off"></label><div class="tabs"><button data-a="tab:pages" class="${tab === 'pages' ? 'on' : 'quiet'}">${t.pages}</button><button data-a="tab:contents" class="${tab === 'contents' ? 'on' : 'quiet'}">${t.contents}</button></div></header><div class="list scr" id="list"></div></div>`;
-  if (k === 'view') P.innerHTML = back + viewHtml();
+  if (k === 'view') P.innerHTML = back + (S3 ? view3Html() : viewHtml());
   if (k === 'cmd') P.innerHTML = back + `<div class="g thick palette"><label>${ic(D.find)}<input id="cmd" placeholder="${t.cmdPh}" aria-label="${t.cmdPh}" autocomplete="off" spellcheck="false" value="${esc(html)}"></label><div class="list scr" id="cl"></div></div>`;
   if (k === 'find') P.innerHTML = `<div class="g thick find"><input id="fq" placeholder="${t.findPh}" aria-label="${t.findPh}" autocomplete="off" value="${esc(hits.q)}"><span id="fn"></span>${tb('hit:-1', D.up, t.less)}${tb('hit:1', D.down, t.more)}${tb('shut', D.x, t.close)}</div>`;
   if (k === 'box') P.innerHTML = back + `<div class="g thick box">${html}</div>`;
@@ -695,12 +708,16 @@ function cover() {
   im.src = thumb(p, 170).replace(/p=\w+/, 'p=white');
 }
 const three = (list, act, on, names, extra = () => '') => `<div class="three">${list.map((v, i) => `<button data-a="${act}:${v}" aria-pressed="${on === v}" class="${on === v ? 'solid' : 'quiet'}">${extra(i)}${names[i]}</button>`).join('')}</div>`;
+const glassHtml = () => `<label>${t.glass}<input type="checkbox" id="glass" ${cfg.glass ? 'checked' : ''}></label>${cfg.glass ? `<label class="ln">${t.glassT}<input type="range" id="clear" min="0" max="100" value="${cfg.clear}" style="width:120px"></label>` : ''}`;
+const langHtml = () => `<div class="ln">${t.lang}<span style="display:flex;gap:6px">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button class="pill ${cfg.lang === k ? 'solid' : 'quiet'}" data-a="lang:${k}">${n}</button>`).join('')}</span></div>`;
+/** Настройки при открытой модели: страницам незачем быть здесь, а тема, стекло, место панели и язык нужны. */
+const view3Html = () => `<div class="g thick view"><small>${t.m3.back}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${glassHtml()}<div class="ln">${t.m3.dock}<select id="dk" aria-label="${t.m3.dock}">${['bottom', 'left', 'top', 'right'].map(k => `<option value="${k}" ${cfg.dock === k ? 'selected' : ''}>${t.dockTo[k]}</option>`).join('')}</select></div>${langHtml()}</div>`;
 const viewHtml = () => `<div class="g thick view"><small>${t.order}</small>${three(['col', 'rows', 'cols'], 'arr', cfg.arr, t.arr, i => ic(D.arr[i], '0 0 40 34'))}
 ${cfg.arr === 'col' ? '' : `<div class="ln">${cfg.arr === 'rows' ? t.perRow : t.perCol}<span style="display:flex;align-items:center">${tb('per:-1', D.minus, t.less)}<b style="font-weight:500;min-width:22px;text-align:center">${cfg.per}</b>${tb('per:1', D.plus, t.more)}</span></div>`}
 <label>${t.split}<input type="checkbox" id="split" ${cfg.split ? 'checked' : ''}></label><small>${t.paper}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${cfg.paper === 'night' ? `<label>${t.keepw}<input type="checkbox" id="keepw" ${cfg.keepw ? 'checked' : ''}></label>${cfg.keepw && !glassOn() ? `<label>${t.deskd}<input type="checkbox" id="deskd" ${cfg.deskd ? 'checked' : ''}></label>` : ''}` : ''}
-${`<label>${t.glass}<input type="checkbox" id="glass" ${cfg.glass ? 'checked' : ''}></label>${cfg.glass ? `<label class="ln">${t.glassT}<input type="range" id="clear" min="0" max="100" value="${cfg.clear}" style="width:120px"></label>` : ''}`}
+${glassHtml()}
 <div><div class="ln"><small>${t.zoom}</small><span id="zv">${Math.round(Z * 100)}%</span></div><input type="range" id="zoom" aria-label="${t.zoom}" min="-332" max="300" value="${Math.round(Math.log2(Z) * 100)}"></div>
-<label>${t.autohide}<input type="checkbox" id="auto" ${cfg.auto ? 'checked' : ''}></label><div class="ln">${t.lang}<span style="display:flex;gap:6px">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button class="pill ${cfg.lang === k ? 'solid' : 'quiet'}" data-a="lang:${k}">${n}</button>`).join('')}</span></div></div>`;
+<label>${t.autohide}<input type="checkbox" id="auto" ${cfg.auto ? 'checked' : ''}></label>${langHtml()}</div>`;
 function navList(follow) {
   const l = $('#list'); if (!l) return;
   if (tab === 'contents') {
@@ -728,33 +745,41 @@ const COMMANDS = [
   ['edit', [['undo', D.undo, 'Ctrl Z'], ['redo', D.redo, 'Ctrl Y'], ['text', D.text, '', 'add text додати текст шрифт font'], ['marker', D.mark, '', 'highlight виділити'], ['pen', D.pen, '', 'shapes'], ['note', D.note], ['sign', D.sign, '', 'підпис'], ['eraser', D.erase], ['picture', D.img, '', 'image photo картинка ілюстрація']]],
   ['pages', [['order', D.pages, '', 'reorder thumbnails'], ['merge', D.merge, '', 'об’єднати merge'], ['extract', D.out, '', 'split розділити'], ['delete', D.trash], ['rotate', D.rot], ['insert', D.plus]]],
   ['nav', [['goto', D.goto, 'Ctrl G', 'go to goto до на'], ['find', D.find, 'Ctrl F', 'search пошук'], ['contents', D.list, '', 'outline закладки'], ['back', D.back, 'Alt ←'], ['fwd', D.fwd, 'Alt →'], ['first', D.up, 'Ctrl Home'], ['last', D.down, 'Ctrl End']]],
-  ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.fitp, 'Ctrl 9'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['solid', D.cube, '', '3d модель model'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ']]],
+  ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.fitp, 'Ctrl 9'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['solid', D.cube, '', '3d модель model'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ'], ['prefs', D.view, '', 'settings параметри вигляд view']]],
   ['about', [['about', D.info], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
+/** Меню просмотра 3D: только то, что относится к модели, и общие настройки. */
+const MENU3 = [
+  ['file', [['open', D.file, 'Ctrl O'], ['lib', D.lib], ['saveas', D.save, 'Ctrl Shift S'], ['s3png', D.img, '', 'image картинка зображення'], ['print', D.print, 'Ctrl P', 'друкувати'], ['s3page', D.back, 'Esc', 'page сторінка']]],
+  ['look', [['s3front', 'front', '1'], ['s3top', 'top', '2'], ['s3left', 'left', '3'], ['s3iso', 'iso', '4'], ['s3fit', D.fitp, 'F'], ['s3rule', D.ruler, 'L', 'виміряти відстань measure'], ['s3cut', D.cut3, 'C', 'розріз сечение cut'], ['zen', D.full, 'F11', 'full screen весь екран']]],
+  ['set', [['prefs', D.view, '', 'settings параметри'], ['glass', D.pages, '', 'liquid glass скло тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська']]],
+  ['help', [['s3help', D.info, '', 'help клавіші миша keys mouse'], ['about', D.info], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
+];
+const cmds = () => S3 ? MENU3 : COMMANDS;
 /** Чего нет у файла, который открыт только для просмотра. */
 const EDITS = new Set(['save', 'undo', 'redo', 'text', 'marker', 'pen', 'note', 'sign', 'eraser', 'picture', 'order', 'merge', 'delete', 'rotate', 'insert']);
 /** Точный вид есть только у файлов, которые программа рисует сама: остальные и так готовит Office. */
 const OWN = /\.(docx|docm|dotx|pptx|pptm|ppsx)$/i;
-const can = k => k === 'solid' ? !!doc?.m3 : k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
+const can = k => S3 ? !/^s3/.test(k) || S3.on3 || k === 's3page' || k === 's3help' : k === 'solid' ? !!doc?.m3 : k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
 const NEXT = { bottom: 'left', left: 'top', top: 'right', right: 'bottom' };
 /** Название команды говорит, что случится сейчас, а не как она называется вообще. */
 const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'exact' && doc && !doc.own ? t.c.quick : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'glass' ? (cfg.glass ? t.c.glassOff : t.c.glass) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
-const tick = k => k === cfg.arr ? '✓' : '';
-const menus = () => COMMANDS.map(([g, items]) => [g, items.filter(([k]) => can(k))]).filter(x => x[1].length).map(([g, items]) => `<div class="mi"><button class="mt" aria-haspopup="true">${t.g[g]}</button><div class="ddw"><div class="dd g thick">${items.map(([k, d, hint = '']) => `<button class="row" data-a="do:${k}">${ic(d)}<span>${esc(label(k))}</span><em>${hint || tick(k)}</em></button>`).join('')}</div></div></div>`).join('') + tb('do:cmd', D.find, t.all) + tb('do:zen', D.full, t.c.zen);
+const tick = k => S3 ? (k === 's3' + S3.on || k === 's3rule' && S3.tool || k === 's3cut' && S3.cut ? '✓' : '') : k === cfg.arr ? '✓' : '';
+const menus = () => cmds().map(([g, items]) => [g, items.filter(([k]) => can(k))]).filter(x => x[1].length).map(([g, items]) => `<div class="mi"><button class="mt" aria-haspopup="true">${t.g[g]}</button><div class="ddw"><div class="dd g thick">${items.map(([k, d, hint = '']) => `<button class="row" data-a="do:${k}">${ic3(d)}<span>${esc(label(k))}</span><em>${tick(k) || hint}</em></button>`).join('')}</div></div></div>`).join('') + tb('do:cmd', D.find, t.all) + tb('do:zen', D.full, t.c.zen);
 const VERB = { delete: 'delete|видалити', extract: 'extract|витягти', rotate: 'rotate|повернути', print: 'print|друк|друкувати' };
 const parse = s => { const out = []; for (const part of s.split(',')) { const m = part.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/); if (!m) return null; const a = +m[1], b = +(m[2] || m[1]); if (a < 1 || b > pages.length || a > b) return null; for (let i = a; i <= b; i++) if (!out.includes(i - 1)) out.push(i - 1); } return out; };
 function cmdList() {
   const raw = $('#cmd').value.trim(), q = raw.toLowerCase(), groups = []; cl = [];
-  const add = (g, d, name, hint, run) => { let x = groups.at(-1); if (!x || x.g !== g) groups.push(x = { g, h: '' }); const i = cl.push(run) - 1; x.h += `<button class="row ${i === ci ? 'sel' : ''}" data-a="run:${i}">${ic(d)}<span>${esc(name)}</span><em>${hint}</em></button>`; };
-  const go = doc && q.match(/^(?:(?:go\s*to|goto|to|до|на|перейти(?:\s+(?:на|до))?|сторінка|стор\.?|page)\s*(\d*)|(\d+))$/);
+  const add = (g, d, name, hint, run) => { let x = groups.at(-1); if (!x || x.g !== g) groups.push(x = { g, h: '' }); const i = cl.push(run) - 1; x.h += `<button class="row ${i === ci ? 'sel' : ''}" data-a="run:${i}">${ic3(d)}<span>${esc(name)}</span><em>${hint}</em></button>`; };
+  const go = doc && !S3 && q.match(/^(?:(?:go\s*to|goto|to|до|на|перейти(?:\s+(?:на|до))?|сторінка|стор\.?|page)\s*(\d*)|(\d+))$/);
   if (go) { const n = +(go[1] || go[2] || 0); if (n >= 1 && n <= pages.length) add(t.goG, D.goto, t.goPage + n, 'Enter', () => { show(null); goTo(n - 1); }); else add(t.goG, D.goto, n ? t.goNo + pages.length : t.goHint + pages.length, '', () => {}); }
-  for (const k in VERB) { const m = doc && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
-  for (const [g, items] of COMMANDS) for (const [k, d, hint = '', x = ''] of items) {
+  for (const k in VERB) { const m = doc && !S3 && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
+  for (const [g, items] of cmds()) for (const [k, d, hint = '', x = ''] of items) {
     if (!doc && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about', 'default'].includes(k)) continue; if (!can(k)) continue;
     if (!q || [T.uk.c[k], T.en.c[k], T.uk.g[g], T.en.g[g], x].join(' ').toLowerCase().includes(q)) add(t.g[g], d, label(k), hint || tick(k), () => { show(null); act[k](); });
   }
   // Слово, которого нет среди команд, скорее всего ищут в самом документе.
-  if (doc && q.length > 1 && !go) add(t.c.find, D.find, t.inDoc + ' «' + raw + '»', cl.length ? '' : 'Enter', () => { show('find'); const f = $('#fq'); f.value = raw; f.dispatchEvent(new Event('input', { bubbles: true })); });
+  if (doc && !S3 && q.length > 1 && !go) add(t.c.find, D.find, t.inDoc + ' «' + raw + '»', cl.length ? '' : 'Enter', () => { show('find'); const f = $('#fq'); f.value = raw; f.dispatchEvent(new Event('input', { bubbles: true })); });
   ci = Math.min(ci, Math.max(0, cl.length - 1));
   $('#cl').innerHTML = cl.length ? groups.map(g => `<small>${g.g}</small>${g.h}`).join('') : `<div class="empty">${t.noCmd}</div>`;
   $('#cl .sel')?.scrollIntoView({ block: 'nearest' });
@@ -785,6 +810,9 @@ const act = {
   keepw(v) { cfg.keepw = v == null ? !cfg.keepw : v; if (cfg.keepw && cfg.paper !== 'night') cfg.paper = 'night'; keep(); chrome(); repaint(); draw(); },
   lib: () => show('lib'), cmd: () => show('cmd'),
   github: () => win('url', { url: 'https://github.com/soobshoob' }).catch(fail),
+  prefs: () => show('view'), s3page: () => leave3(), ...Object.fromEntries(VIEWS3.map(k => ['s3' + k, () => hand.s3view(k)])), s3fit: () => hand.s3fit(), s3rule: () => hand.s3rule(), s3cut: () => hand.s3cut(),
+  async s3png() { const u = S3.v.shot(), f = await win('target', { ext: 'png', name: base() + '.png' }); if (f) api('write', { path: f, data: u }).then(() => say(t.saved), fail); },
+  s3help: () => show('box', `<b>${t.m3.helpT}</b><dl class="facts keys3">${t.m3.keys.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><div class="fl"><button class="btn solid" data-a="shut">${t.done}</button></div>`),
   solid() { const i = pages.findIndex(p => solids.has(p.doc + ':' + p.index)); if (i >= 0) openSolid(pages[solids.has(pages[cur]?.doc + ':' + pages[cur]?.index) ? cur : i].uid, 0); },
   async default() { if (await win('default', {}).catch(() => false)) return say(t.defOk); say(t.defT); defWait = true; win('default', { ask: true }).catch(fail); },
   about: () => show('box', `${LOGO}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}</dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.github)}github.com/soobshoob</button></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl"><button class="btn quiet" data-a="do:default">${t.def}</button><button class="btn solid" data-a="shut">${t.done}</button></div>`),
@@ -1254,8 +1282,8 @@ const hand = {
   cmd: () => show('cmd'), view: () => show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
   min: () => win('min'), max: () => win('max'), quit, tool: setTool, shape: v => { cfg.shape = +v; erase = false; keep(); bar(); }, color: c => { if (tool === 'marker') cfg.ink = c; else cfg.pen = c; erase = false; keep(); bar(); if (typeNow?.block) typeNow.set({ c }); else if (typeNow) { typeNow.a.c = c; typeNow.a.dirty = true; typeNow.fit(); } },
   dash: v => { cfg.dash = !!+v; keep(); bar(); }, width: v => { cfg.w = +v; keep(); bar(); }, sides: v => { cfg.sides = Math.max(3, Math.min(12, cfg.sides + +v)); keep(); bar(); }, erase: () => { erase = !erase; bar(); },
-  solid: v => { const [u, i] = v.split(':'); openSolid(u, i); }, s3close: closeSolid, s3view: k => S3.v.view(k), s3fit: () => S3.v.fit(),
-  s3rule() { S3.tool = !S3.tool; S3.v.measure(S3.tool); solidBar(); }, s3cut() { if (S3.cut) solidCut(null); else solidAxis(); solidBar(); }, s3axis: a => { solidAxis(+a); solidBar(); }, s3flip: () => { solidCut({ ...S3.cut, flip: !S3.cut.flip }); },
+  solid: v => { const [u, i] = v.split(':'); openSolid(u, i); }, s3close: leave3, s3view: k => S3.v.view(k), s3fit: () => S3.v.fit(),
+  s3rule() { S3.tool = !S3.tool; S3.v.measure(S3.tool); chrome(); }, s3cut() { if (S3.cut) solidCut(null); else solidAxis(); chrome(); }, s3axis: a => { solidAxis(+a); solidBar(); }, s3flip: () => { solidCut({ ...S3.cut, flip: !S3.cut.flip }); },
   tab: v => { tab = v; show('nav'); }, sec: i => { show(null); goTo(secs[i].pos); }, run: i => cl[i](), rec: async i => {
     const x = store.get('recent', [])[i]; if (!x || !await safe()) return;
     // Регистратор выезжает с полки, и сразу открывается документ.
@@ -1289,6 +1317,7 @@ document.addEventListener('input', e => {
     case 'deskd': cfg.deskd = e.target.checked; keep(); chrome(); ruler(); break;
     case 'glass': act.glass(e.target.checked); show('view'); break;
     case 'clear': cfg.clear = +v; keep(); wallTint(); break;
+    case 'dk': cfg.dock = v; keep(); chrome(); break;
     case 's3pos': solidCut({ ...S3.cut, pos: v / 1000 }); solidAt(); break;
     case 'rad': cfg.rad = +v; keep(); break;
     case 'ff': cfg.font = v; keep(); if (typeNow?.block) typeNow.set({ font: v }); else if (typeNow) { Object.assign(typeNow.a, { font: v, dirty: true }); typeNow.fit(); } break;
@@ -1350,7 +1379,8 @@ addEventListener('keydown', e => {
   if (e.key === 'F11') return run(act.zen);
   if (m && (e.code === 'KeyK' || e.shiftKey && e.code === 'KeyP')) return run(() => show(panel === 'cmd' ? null : 'cmd'));
   if (m && e.code === 'KeyO') return run(act.open);
-  if (!doc || S3) return;
+  if (S3) { if (m && e.code === 'KeyS') run(() => save(e.shiftKey)); if (m && e.code === 'KeyP') run(() => print()); return; }
+  if (!doc) return;
   if (m) {
     const k = { KeyS: () => save(e.shiftKey), KeyP: () => print(), KeyF: act.find, KeyG: act.goto, Digit0: act.fit, Digit9: act.whole, Equal: () => zoomBy(1.2), NumpadAdd: () => zoomBy(1.2), Minus: () => zoomBy(1 / 1.2), NumpadSubtract: () => zoomBy(1 / 1.2), Home: act.first, End: act.last }[e.code]; if (k) return run(k);
     if (!field) { if (e.code === 'KeyZ') return run(() => step(!e.shiftKey)); if (e.code === 'KeyY') return run(act.redo); if (e.code === 'KeyC') return run(copy); }

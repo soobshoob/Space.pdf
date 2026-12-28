@@ -27,6 +27,14 @@ Section
   WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf" "" "PDF"
   WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf\shell\open\command" "" '"$INSTDIR\space-pdf.exe" "%1"'
   WriteRegStr HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFEditorApp.pdf" ""
+  ; Имя и значок в списке «чем открыть».
+  WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf\DefaultIcon" "" "$INSTDIR\space-pdf.exe,0"
+  WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf\Application" "ApplicationName" "Space.pdf"
+  WriteRegStr HKCU "Software\Classes\PDFEditorApp.pdf\Application" "ApplicationIcon" "$INSTDIR\space-pdf.exe,0"
+  WriteRegStr HKCU "Software\PDFEditorApp\Capabilities" "ApplicationIcon" "$INSTDIR\space-pdf.exe,0"
+  WriteRegStr HKCU "Software\Classes\Applications\space-pdf.exe" "FriendlyAppName" "Space.pdf"
+  WriteRegStr HKCU "Software\Classes\Applications\space-pdf.exe\shell\open\command" "" '"$INSTDIR\space-pdf.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\Applications\space-pdf.exe\SupportedTypes" ".pdf" ""
   ; Office: только пункт в «Открыть с помощью», программа по умолчанию не меняется.
   WriteRegStr HKCU "Software\Classes\PDFEditorApp.view" "" "Space.pdf"
   WriteRegStr HKCU "Software\Classes\PDFEditorApp.view\shell\open\command" "" '"$INSTDIR\space-pdf.exe" "%1"'
@@ -54,7 +62,7 @@ Section
   RMDir "$1"
   Delete "$SMPROGRAMS\PDF Editor.lnk"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Space.pdf"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.12.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.13.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\space-pdf.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
@@ -86,6 +94,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\licenses"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "Software\Classes\PDFEditorApp.pdf"
+  DeleteRegKey HKCU "Software\Classes\Applications\space-pdf.exe"
   DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFEditorApp.pdf"
   DeleteRegKey HKCU "Software\PDFEditorApp"
   DeleteRegValue HKCU "Software\RegisteredApplications" "PDFEditorApp"

@@ -29,7 +29,7 @@ vec3 col=C.rgb*(.44+.6*k+.2*f)+.08*s;o=vec4(col*C.a,C.a);}`;
       this.host = host; this.cb = { onmeasure, onpick, onview }; host.innerHTML = '<canvas tabindex="0"></canvas><svg aria-hidden="true"></svg><div class="mlb"></div>'; [this.cv, this.svg, this.tag] = host.children;
       const g = this.gl = this.cv.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, stencil: true, depth: true }); if (!g) throw 'webgl';
       this.boot(); this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.dead = true; }); this.cv.addEventListener('webglcontextrestored', () => { this.dead = false; this.boot(); if (this.m) this.upload(); this.draw(); });
-      this.q = [0, 0, 0, 1]; this.t = [0, 0, 0]; this.s = 1; this.cut = null; this.pts = []; this.hover = null; this.measuring = false; this.dark = false;
+      this.q = [0, 0, 0, 1]; this.t = [0, 0, 0]; this.s = 1; this.cut = null; this.pts = []; this.hover = null; this.measuring = false; /** место под панелями: сверху, справа, снизу, слева */ this.pad = [64, 60, 104, 60];
       this.ro = new ResizeObserver(() => { const w = this.w; this.size(); if (this.m && !w) this.fit(false); this.draw(); }); this.ro.observe(host); this.size(); this.input();
     }
     boot() {
@@ -65,7 +65,7 @@ vec3 col=C.rgb*(.44+.6*k+.2*f)+.08*s;o=vec4(col*C.a,C.a);}`;
     /** Масштаб и центр, при которых модель занимает окно под этим углом. */
     frame(q) {
       const R = rows(q), { m } = this; let x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30, c = m.mid; const P = m.pos, st = 3 * Math.max(1, Math.floor(P.length / 3 / 60000)); for (let i = 0; i < P.length; i += st) { const a = P[i] - c[0], b = P[i + 1] - c[1], d = P[i + 2] - c[2], x = R[0][0] * a + R[0][1] * b + R[0][2] * d, y = R[1][0] * a + R[1][1] * b + R[1][2] * d; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      const top = 64, low = this.cut || this.measuring ? 156 : 104, W = Math.max(60, this.w - 120), H = Math.max(60, this.h - top - low), s = Math.min(W / (x1 - x0 || 1), H / (y1 - y0 || 1)), dy = (y0 + y1) / 2 + (top - low) / 2 / s; return { s, t: add(add(c, R[0], (x0 + x1) / 2), R[1], dy) };
+      const [top, right, low, left] = this.pad, W = Math.max(60, this.w - left - right), H = Math.max(60, this.h - top - low), s = Math.min(W / (x1 - x0 || 1), H / (y1 - y0 || 1)), dx = (x0 + x1) / 2 + (right - left) / 2 / s, dy = (y0 + y1) / 2 + (top - low) / 2 / s; return { s, t: add(add(c, R[0], dx), R[1], dy) };
     }
     fly(q, f, smooth = true) {
       cancelAnimationFrame(this.an); if (!smooth || matchMedia('(prefers-reduced-motion: reduce)').matches) { this.q = q; this.t = f.t; this.s = f.s; this.draw(); return; }
@@ -134,6 +134,8 @@ vec3 col=C.rgb*(.44+.6*k+.2*f)+.08*s;o=vec4(col*C.a,C.a);}`;
       // На гладкой дуге концы отрезков стоят часто: такая вершина не лучше любой точки ребра.
       const v = pick(near, e => at(e[1], e[2])); if (v) return { p: v, k: 'node' }; const e = pick(lines, ([, i, k, E]) => { const a = at(i, E), b = at(i + 3, E); return add(a, sub(b, a), k); }); if (e) return { p: e, k: 'edge' }; return hit && { p: hit.p, k: 'free' };
     }
+    /** Картинка того, что сейчас на экране, с прозрачным фоном. */
+    shot() { this.paint(); return this.cv.toDataURL('image/png'); }
     measure(on) { this.measuring = on; this.hover = null; if (!on) this.pts = []; this.cv.style.cursor = on ? 'crosshair' : ''; this.draw(); }
     input() {
       const c = this.cv; let d = null, moved = 0; const at = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, touch = new Map();
