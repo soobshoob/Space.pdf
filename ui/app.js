@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.15';
+const VERSION = '0.16';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -607,7 +607,7 @@ function bar() {
   if (pen || mk || tx) {
     const cols = mk ? MARK : PEN, now = mk ? cfg.ink : cfg.pen;
     sub = `<div class="g bar sub">` + (pen ? D.sh.map((d, i) => tb('shape:' + i, d, t.shapes[i], !erase && cfg.shape === i ? 'on' : '')).join('') + sep : '')
-      + (tx ? `<select id="ff" aria-label="${t.font}" title="${t.font}">${Object.keys(FONTS).map(k => `<option value="${k}" ${cfg.font === k ? 'selected' : ''}>${t.fonts[k]}</option>`).join('')}</select>` + tb('bold', D.bold, t.bold, cfg.bold ? 'lit' : '') + tb('ital', D.ital, t.ital, cfg.ital ? 'lit' : '') + sep : '')
+      + (tx ? `${pick('ff', Object.keys(FONTS).map(k => [k, t.fonts[k]]), cfg.font, t.font)}` + tb('bold', D.bold, t.bold, cfg.bold ? 'lit' : '') + tb('ital', D.ital, t.ital, cfg.ital ? 'lit' : '') + sep : '')
       + cols.map(c => `<button class="sw" data-a="color:${c}" aria-label="${t.colors[c]}" title="${t.colors[c]}"><i style="background:${mk ? c : inkOf(c)};box-shadow:0 0 0 ${c === now ? '2.5px' : '0'} var(--ink),inset 0 0 0 1px rgba(0,0,0,.12)"></i></button>`).join('')
       + (pen ? sep + D.ln.map((d, i) => tb('dash:' + i, d, t.lines[i], +cfg.dash === i ? 'lit' : '')).join('') + WID.map((w, i) => `<button class="t ${cfg.w === w ? 'lit' : ''}" data-a="width:${w}" aria-label="${t.sizes[i]}" title="${t.sizes[i]}"><span style="width:${5 + i * 5}px;height:${5 + i * 5}px;border-radius:9px;background:currentColor"></span></button>`).join('') : '')
       + (tx ? sep + `<label class="range">${t.textSize}<input id="fs" type="range" min="6" max="48" value="${cfg.size}"></label>` : sep + tb('erase', D.erase, t.eraser, erase ? 'on' : ''))
@@ -701,7 +701,7 @@ function libSets() {
 function libHtml(isHome) {
   const any = store.get('recent', []).length, v = cfg.lib;
   return `<div class="lib ${isHome ? 'home' : 'g thick'} ${v === 'rack' || !any ? 'rk' : ''}">${LOGO}<header><div><h1>${t.lib}</h1><p>${t.homeT}</p></div><span>${isHome ? '' : `<button class="btn quiet todoc" data-a="shut">${ic(D.back)}${t.toDoc}</button>`}<button class="btn solid" data-a="open">${t.open}</button></span></header>`
-    + (any ? `<div class="seek"><label class="sk">${ic(D.find)}<input id="lq" type="search" placeholder="${t.libFind}" aria-label="${t.libFind}" autocomplete="off" spellcheck="false" value="${esc(libQ)}"></label><label class="so">${t.sortT}<select id="ls">${Object.entries(t.sorts).map(([k, n]) => `<option value="${k}" ${cfg.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><span class="vs">${['rack', 'tiles', 'small', 'list'].map((k, i) => tb('libv:' + k, [D.rack, D.grid, D.gridS, D.list][i], t.libv[i], v === k ? 'lit' : '')).join('')}</span></div>` : '')
+    + (any ? `<div class="seek"><label class="sk">${ic(D.find)}<input id="lq" type="search" placeholder="${t.libFind}" aria-label="${t.libFind}" autocomplete="off" spellcheck="false" value="${esc(libQ)}"></label><label class="so">${t.sortT}${pick('ls', Object.entries(t.sorts), cfg.sort, t.sortT)}</label><span class="vs">${['rack', 'tiles', 'small', 'list'].map((k, i) => tb('libv:' + k, [D.rack, D.grid, D.gridS, D.list][i], t.libv[i], v === k ? 'lit' : '')).join('')}</span></div>` : '')
     + `<div id="lb">${libBody()}</div></div>`;
 }
 function libBody() {
@@ -732,7 +732,7 @@ const three = (list, act, on, names, extra = () => '') => `<div class="three">${
 const glassHtml = () => `<label>${t.glass}<input type="checkbox" id="glass" ${cfg.glass ? 'checked' : ''}></label>${cfg.glass ? `<label class="ln">${t.glassT}<input type="range" id="clear" min="0" max="100" value="${cfg.clear}" style="width:120px"></label>` : ''}`;
 const langHtml = () => `<div class="ln">${t.lang}<span style="display:flex;gap:6px">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button class="pill ${cfg.lang === k ? 'solid' : 'quiet'}" data-a="lang:${k}">${n}</button>`).join('')}</span></div>`;
 /** Настройки при открытой модели: страницам незачем быть здесь, а тема, стекло, место панели и язык нужны. */
-const view3Html = () => `<div class="g thick view"><small>${t.m3.back}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${glassHtml()}<div class="ln">${t.m3.dock}<select id="dk" aria-label="${t.m3.dock}">${['bottom', 'left', 'top', 'right'].map(k => `<option value="${k}" ${cfg.dock === k ? 'selected' : ''}>${t.dockTo[k]}</option>`).join('')}</select></div>${langHtml()}</div>`;
+const view3Html = () => `<div class="g thick view"><small>${t.m3.back}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${glassHtml()}<div class="ln">${t.m3.dock}${pick('dk', ['bottom', 'left', 'top', 'right'].map(k => [k, t.dockTo[k]]), cfg.dock, t.m3.dock)}</div>${langHtml()}</div>`;
 const viewHtml = () => `<div class="g thick view"><small>${t.order}</small>${three(['col', 'rows', 'cols'], 'arr', cfg.arr, t.arr, i => ic(D.arr[i], '0 0 40 34'))}
 ${cfg.arr === 'col' ? '' : `<div class="ln">${cfg.arr === 'rows' ? t.perRow : t.perCol}<span style="display:flex;align-items:center">${tb('per:-1', D.minus, t.less)}<b style="font-weight:500;min-width:22px;text-align:center">${cfg.per}</b>${tb('per:1', D.plus, t.more)}</span></div>`}
 <label>${t.split}<input type="checkbox" id="split" ${cfg.split ? 'checked' : ''}></label><small>${t.paper}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${cfg.paper === 'night' ? `<label>${t.keepw}<input type="checkbox" id="keepw" ${cfg.keepw ? 'checked' : ''}></label>${cfg.keepw && !glassOn() ? `<label>${t.deskd}<input type="checkbox" id="deskd" ${cfg.deskd ? 'checked' : ''}></label>` : ''}` : ''}
