@@ -27,6 +27,7 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
         "ready" => { ok(win.show())?; ok(win.set_focus()) }
         "drag" => ok(win.start_dragging()),
         "min" => ok(win.minimize()),
+        "place" => win.outer_position().map(|p| json!([p.x, p.y])).map_err(|e| e.to_string()),
         "max" => ok(if win.is_maximized().unwrap_or(false) { win.unmaximize() } else { win.maximize() }),
         "full" => ok(win.set_fullscreen(a["on"].as_bool().unwrap_or(!win.is_fullscreen().unwrap_or(false)))),
         "title" => ok(win.set_title(&text("text"))),
@@ -62,6 +63,23 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
     }
 }
 
+/// Папка данных окна (библиотека, настройки) названа по идентификатору программы. Данные прежних версий переезжают при первом запуске;
+/// если старая программа ещё открыта и папку не отпускает, окно в этот раз работает прямо с ней.
+fn data_dir(id: &str) -> Option<std::path::PathBuf> {
+    let base = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    home(&base, id)
+}
+fn home(base: &std::path::Path, id: &str) -> Option<std::path::PathBuf> {
+    let new = base.join(id);
+    if new.join("EBWebView").exists() { return None; }
+    let old = std::fs::read_dir(base).ok()?.flatten().map(|e| e.path()).find(|p| {
+        let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        n.starts_with("ua.") && n.ends_with(".pdfeditor") && p.join("EBWebView").is_dir()
+    })?;
+    let _ = std::fs::remove_dir(&new); // удалится только пустая
+    match std::fs::rename(&old, &new) { Ok(()) => None, Err(_) => Some(old) }
+}
+
 fn main() {
     let early = std::env::args().skip(1).find(|a| !a.starts_with('-')).map(|p| std::thread::spawn(move || open_early(p)));
     tauri::Builder::default()
@@ -77,7 +95,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![call])
         .setup(|app| {
-            let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let mut win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            if let Some(d) = data_dir(&app.config().identifier) { win = win.data_directory(d); }
+            let win = win
                 .title("Space.pdf")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(520.0, 420.0)
@@ -96,9 +116,22 @@ fn main() {
         })
         .on_window_event(|win, e| match e {
             WindowEvent::CloseRequested { api, .. } => { api.prevent_close(); let _ = win.emit("app", json!({ "close": true })); }
+            WindowEvent::Moved(p) => { let _ = win.emit("app", json!({ "moved": [p.x, p.y] })); }
             WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) => { let _ = win.emit("app", json!({ "drop": paths, "x": position.x, "y": position.y })); }
             _ => {}
         })
         .run(tauri::generate_context!())
         .expect("не удалось запустить окно");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn data_moves_once() {
+        let b = std::env::temp_dir().join(format!("home-{}", std::process::id())); let _ = std::fs::remove_dir_all(&b);
+        std::fs::create_dir_all(b.join("ua.x.pdfeditor/EBWebView")).unwrap(); std::fs::write(b.join("ua.x.pdfeditor/EBWebView/f"), "1").unwrap();
+        assert!(super::home(&b, "new.id").is_none()); assert_eq!(std::fs::read(b.join("new.id/EBWebView/f")).unwrap(), b"1"); assert!(!b.join("ua.x.pdfeditor").exists());
+        std::fs::create_dir_all(b.join("ua.x.pdfeditor/EBWebView")).unwrap(); assert!(super::home(&b, "new.id").is_none()); assert!(b.join("ua.x.pdfeditor").exists());
+        std::fs::remove_dir_all(&b).unwrap();
+    }
 }

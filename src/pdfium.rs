@@ -171,6 +171,7 @@ api! {
     FPDFFont_GetBaseFontName(P, *mut c_char, usize) -> usize;
     FPDFFont_GetIsEmbedded(P) -> c_int;
     FPDFFont_GetWeight(P) -> c_int;
+    FPDFFont_GetGlyphWidth(P, c_uint, c_float, *mut c_float) -> c_int;
     FPDFFont_GetItalicAngle(P, *mut c_int) -> c_int;
     FPDFPageObj_GetFillColor(P, *mut c_uint, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int;
     FPDFPage_RemoveObject(P, P) -> c_int;

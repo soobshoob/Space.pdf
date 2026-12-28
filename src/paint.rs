@@ -69,6 +69,15 @@ pub fn font(name: &str, b: bool, i: bool) -> usize {
     if key.0 == "cambria math" { (f.asc, f.desc, f.gap) = (0.950, 0.222, 0.0) }
     store(|s| { s.faces.push(Box::leak(Box::new(f))); let k = s.faces.len() - 1; s.by.insert(key, k); k })
 }
+/// Файл шрифта системы для правки PDF: то же имя и начертание, буква в нём есть. Сборники и шрифты с запретом на вставку не берутся.
+pub fn system(name: &str, b: bool, i: bool, c: char) -> Option<&'static [u8]> {
+    static KEYS: OnceLock<HashMap<String, String>> = OnceLock::new(); static HAVE: Mutex<Option<HashMap<(String, bool, bool), Option<&'static Face>>>> = Mutex::new(None);
+    let tight = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase(); let k = tight(name); if k.len() < 3 { return None }
+    let f = *HAVE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).entry((k.clone(), b, i)).or_insert_with(|| {
+        let ix = index(); let keys = KEYS.get_or_init(|| ix.keys().map(|n| (tight(n), n.clone())).collect()); let v = ix.get(keys.get(&k)?)?; let e = v.iter().find(|e| (e.weight >= 600) == b && e.ital == i)?; let f = load(e, b, i, false)?;
+        (f.single && !f.cff && f.t.tables().os2.is_none_or(|o| o.permissions() != Some(ttf_parser::Permissions::Restricted))).then(|| &*Box::leak(Box::new(f))) });
+    f.filter(|f| f.t.glyph_index(c).is_some_and(|g| g.0 != 0) || c == ' ' || c == '\n').map(|f| f.raw)
+}
 pub fn get(f: usize) -> &'static Face { store(|s| s.faces[f]) }
 fn lookup(f: &Face, c: char) -> Option<u16> {
     if let Some(g) = f.t.glyph_index(c) { if g.0 != 0 { return Some(g.0) } } if !f.sym { return None }

@@ -47,6 +47,7 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .card{position:absolute;z-index:3;width:256px;border-radius:20px;padding:14px;display:grid;gap:8px;margin-top:8px}
 .card textarea{border:0;background:none;resize:none;font-size:16px;padding:0;outline:0}
 .typing{position:absolute;border:0;padding:0;margin:0;background:none;resize:none;outline:1.5px dashed var(--soft);outline-offset:4px;white-space:pre;overflow:hidden}
+.blk{white-space:pre-wrap;overflow:visible;overflow-wrap:break-word;background:var(--paper);box-shadow:0 0 0 2px var(--paper);outline-offset:6px;cursor:text;user-select:text;-webkit-user-select:text}.blk ::selection{background:#b9d3ff;color:#17181a}
 .trash{position:absolute;margin:-44px 0 0 -36px;width:36px;height:36px;border-radius:18px}
 .top{position:fixed;top:14px;z-index:6;display:flex;align-items:center;gap:6px;transition:transform .35s,opacity .25s}#tl{left:14px;gap:0}#tl .pill{position:relative;z-index:1;max-width:34vw}#tr{right:14px}
 #tl .pill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}#tl i{width:7px;height:7px;border-radius:4px;background:var(--ink);flex:none}
@@ -259,3 +260,10 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .job{position:relative;pointer-events:auto;display:flex;align-items:center;gap:8px;min-width:330px;max-width:min(520px,calc(100vw - 28px));border-radius:20px;padding:12px 12px 14px 18px;overflow:hidden}.job div{flex:1;min-width:0;display:grid;gap:1px}.job b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.job span{color:var(--soft);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}.job .btn{white-space:nowrap;flex:none}
 .job i{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--line)}.job u{display:block;height:100%;width:0;background:#2c62e8;transition:width .2s linear}.night .job u{background:#568cff}
 .job.wait u{width:30%!important;animation:slide 1.3s ease-in-out infinite alternate}@keyframes slide{from{transform:translateX(-20%)}to{transform:translateX(255%)}}@media (prefers-reduced-motion:reduce){.job.wait u{animation:none}}
+
+/* Стеклянный фон: тон и прозрачность из Space.desk */
+#wall{position:fixed;inset:0;z-index:-1;overflow:hidden;display:none;pointer-events:none}.glass #wall{display:block}
+#wall canvas{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.glass{--fill:rgba(249,249,250,.68);--sat:1.25;--soft:#4b4f55}.glass.night{--fill:rgba(32,33,37,.66);--soft:#c2c5ca;--rim:rgba(0,0,0,.4);--hi:rgba(255,255,255,.14)}
+.glass:not(.split):not(.nodoc) #sheet{display:block;background:var(--paper);box-shadow:0 0 0 .75px rgba(20,22,26,.07),0 16px 50px -22px rgba(0,0,0,.4)}.glass.keepw:not(.split) #sheet{background:#fff}
+.glass.inlib #wall{z-index:8}.glass .lib:not(.home){background:none}

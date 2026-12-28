@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-A fast PDF editor for Windows. Pages lie on one continuous canvas with nothing around them, the glass panels can be hidden, and recent files stand on shelves as office binders. It also shows Word, Excel and PowerPoint files.
+A fast PDF editor for Windows. Pages lie on one continuous canvas over blurred glass made from your wallpaper, the glass panels can be hidden, and recent files stand on shelves as office binders. It also shows Word, Excel and PowerPoint files.
 
 [Українською](README.uk.md) | [Download](https://github.com/soobshoob/Space.pdf/releases/latest)
 
@@ -15,7 +15,8 @@ A fast PDF editor for Windows. Pages lie on one continuous canvas with nothing a
 
 - **Reading.** Column, rows or columns of pages, merged or separated. Night paper that keeps photos as they are, or a dark theme with white pages.
 - **Moving around.** Type `to 7` in the command palette (Ctrl Shift P), use the ruler at the side, thumbnails or the outline. Back returns you to where you were.
-- **Editing.** Change a line of text in the document's own font, add text, highlight, draw, sign, comment, insert pictures. Every mark is a standard PDF annotation that other readers show too.
+- **Liquid Glass theme.** The background is your desktop wallpaper, blurred and toned for a light or dark theme. Transparency is adjustable, and the theme can be turned off.
+- **Editing.** Edit a whole paragraph in the document's own font: lines reflow, bold words and indices stay as they were, the block can be moved and made wider or narrower. You can also add text, highlight, draw, sign, comment, insert pictures. Every mark is a standard PDF annotation that other readers show too.
 - **Pages.** Reorder, cut and paste, rotate, extract, merge, save as PNG.
 - **Word, Excel, PowerPoint.** View only, on the same canvas with the same search, matrix and dark theme. Modern formats are drawn by the program itself, formulas, charts and SmartArt included, so Office is not needed and nothing waits for it. A worksheet ends at its last filled cell. **Exact view** prepares the pages with Microsoft Office, for example before printing. Save any of them as PDF.
 - **Export.** PDF to Word or plain text, without Word installed: paragraphs, lists, links and real tables stay editable. Progress is shown page by page and can be cancelled.
@@ -25,7 +26,8 @@ A fast PDF editor for Windows. Pages lie on one continuous canvas with nothing a
 ## Limits
 
 - Edited text and cut pictures are covered with a white patch, the original stays in the file underneath. Do not use this to hide confidential data.
-- Text is edited one line at a time.
+- An edited paragraph does not push the text below it. If it grows, move it or make it wider.
+- The glass shows the wallpaper, not the windows behind the program.
 - Old formats (.doc, .ppt, .xls, .rtf, .odt, .odp) and Exact view need Microsoft Office or LibreOffice on the computer.
 - The program's own view of Word and PowerPoint files is close to Office but not identical: a line or a page can break elsewhere, shadows and animations are not drawn, rare shapes are simplified.
 - In workbooks, charts and conditional formatting are not drawn.

@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{c_int, c_ulong, c_void, CString};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
+pub mod block;
 
 const KEY: &[u8] = b"PdfAppData\0";
 /// Шрифты для добавленного текста. Вторая часть ответа: курсив нужно получить наклоном.
@@ -39,6 +40,8 @@ struct Doc {
     path: PathBuf,
     password: Option<String>,
     pages: VecDeque<(i32, P)>,
+    /// Шрифты, загруженные для правки текста: живут, пока открыт документ.
+    fonts: HashMap<String, P>,
     /// Текст прочитанных страниц строчными буквами: следующий поиск не разбирает страницы, где слова точно нет.
     words: HashMap<i32, Box<str>>,
     /// Пометки, снятые со страницы при первом открытии: дальше ими управляет интерфейс.
@@ -58,8 +61,8 @@ pub enum Annot {
     Path { c: String, w: f64, #[serde(default)] dash: bool, ops: Vec<(String, Vec<f64>)> },
     Note { x: f64, y: f64, text: String },
     Text { x: f64, y: f64, size: f64, c: String, text: String, #[serde(default)] font: String, #[serde(default)] b: bool, #[serde(default)] i: bool },
-    /// Правка строки, которая уже была в документе: старые объекты убираются, на их место ложится новый текст.
-    Edit { objs: Vec<i32>, x: f64, y: f64, size: f64, c: String, text: String, #[serde(default)] font: String, #[serde(default)] b: bool, #[serde(default)] i: bool, #[serde(default)] wd: f64, #[serde(default)] rect: Vec<f64> },
+    /// Правка текста, который уже был в документе: изменившиеся строки закрываются, на их место ложатся новые.
+    Edit(Box<block::Block>),
     /// Белая заплатка поверх содержимого страницы: так убирается вырезанная или перенесённая картинка документа.
     Cover { rect: Vec<f64> },
     /// Вставленная картинка: рамка на экране, r четвертей поворота, data в виде data:URL.
@@ -152,11 +155,12 @@ impl Engine {
         }
         let mut info = Box::new(FormInfo { version: 2, rest: [0; 64] });
         let form = unsafe { (self.f.FPDFDOC_InitFormFillEnvironment)(ptr, &mut *info) };
-        Ok(Doc { ptr, form, _info: info, _data: data, path: path.into(), password: password.map(Into::into), pages: VecDeque::new(), taken: HashMap::new(), raw: false, photos: HashMap::new(), words: HashMap::new() })
+        Ok(Doc { ptr, form, _info: info, _data: data, path: path.into(), password: password.map(Into::into), pages: VecDeque::new(), fonts: HashMap::new(), taken: HashMap::new(), raw: false, photos: HashMap::new(), words: HashMap::new() })
     }
 
     fn free(&self, mut d: Doc) {
         unsafe {
+            for (_, p) in d.fonts.drain() { (self.f.FPDFFont_Close)(p) }
             for (_, p) in d.pages.drain(..) { (self.f.FPDF_ClosePage)(p) }
             if !d.form.is_null() { (self.f.FPDFDOC_ExitFormFillEnvironment)(d.form) }
             (self.f.FPDF_CloseDocument)(d.ptr);
@@ -255,36 +259,32 @@ impl Engine {
     /// Строка собирается на временной странице в памяти, сам документ не меняется.
     pub fn line_tile(&mut self, id: u32, index: i32, a: &Annot, r: [f64; 4], scale: f64, paper: &str) -> Result<Vec<u8>, String> {
         let page = self.page(id, index)?;
-        let (f, d) = (&self.f, &self.docs[&id]);
-        let Annot::Edit { objs, x, y, size, c, text, font, b, i, wd, .. } = a else { return Err("edit".into()) };
+        let Annot::Edit(e) = a else { return Err("edit".into()) }; let ptr = self.docs[&id].ptr;
+        let mut fonts = std::mem::take(&mut self.docs.get_mut(&id).unwrap().fonts); let (f, d) = (&self.f, &self.docs[&id]);
         let (w, h) = ((((r[2] - r[0]) * scale).ceil() as i32).clamp(1, 4096), (((r[3] - r[1]) * scale).ceil() as i32).clamp(1, 1024));
-        let mut out = bmp_header(w, h);
+        // Фон прозрачный: линии таблиц и соседние слова под новым текстом остаются видны.
+        let mut out = bmp_clear(w, h);
         let at = out.len();
-        out.resize(at + (w * h * 4) as usize, 255);
+        out.resize(at + (w * h * 4) as usize, 0);
         unsafe {
             let mut s = SizeF::default();
             (f.FPDF_GetPageSizeByIndexF)(d.ptr, index, &mut s);
             let n = (f.FPDF_GetPageCount)(d.ptr);
             let tmp = (f.FPDFPage_New)(d.ptr, n, s.w as f64, s.h as f64);
-            if tmp.is_null() { return Err("page".into()); }
+            if tmp.is_null() { self.docs.get_mut(&id).unwrap().fonts = fonts; return Err("page".into()); }
             let tp = (f.FPDFText_LoadPage)(page);
-            let first = objs.first().map_or(null_mut(), |k| (f.FPDFPage_GetObject)(page, *k));
-            let mut own = if first.is_null() || (f.FPDFPageObj_GetType)(first) != 1 { null_mut() } else { (f.FPDFTextObj_GetFont)(first) };
-            if !own.is_null() { let have = self.font_chars(page, tp, own); if !text.chars().all(|ch| ch == ' ' || have.contains(&ch)) { own = null_mut() } }
-            if !tp.is_null() { (f.FPDFText_ClosePage)(tp) }
             let v = view(f, d.ptr, tmp, n, 0);
-            let mut fonts: HashMap<String, P> = HashMap::new();
-            let made = self.text_objs(d.ptr, &v, (*x, *y), *size, c, text, font, *b, *i, &mut fonts, own, *wd);
-            if let Ok(list) = &made { for t in list { (f.FPDFPage_InsertObject)(tmp, *t) } }
-            let bm = (f.FPDFBitmap_CreateEx)(w, h, 3, out[at..].as_mut_ptr() as _, w * 4);
+            let made = self.block_objs(ptr, page, tp, &v, e, &mut fonts);
+            if !tp.is_null() { (f.FPDFText_ClosePage)(tp) }
+            if let Ok((list, _)) = &made { for t in list { (f.FPDFPage_InsertObject)(tmp, *t) } }
+            let bm = (f.FPDFBitmap_CreateEx)(w, h, 4, out[at..].as_mut_ptr() as _, w * 4);
             if !bm.is_null() {
-                (f.FPDFBitmap_FillRect)(bm, 0, 0, w, h, 0xFFFF_FFFF);
                 (f.FPDF_RenderPageBitmap)(bm, tmp, -(r[0] * scale).round() as i32, -(r[1] * scale).round() as i32, (s.w as f64 * scale).round() as i32, (s.h as f64 * scale).round() as i32, 0, 0x02);
                 (f.FPDFBitmap_Destroy)(bm);
             }
             (f.FPDF_ClosePage)(tmp);
             (f.FPDFPage_Delete)(d.ptr, n);
-            for (_, p) in fonts.drain() { (f.FPDFFont_Close)(p) }
+            self.docs.get_mut(&id).unwrap().fonts = fonts;
             made?;
         }
         tint(&mut out[at..], paper, w as usize, &[]);
@@ -676,18 +676,17 @@ impl Engine {
                         }
                     }
                     for a in &p.annots {
-                        if let Annot::Edit { objs, x, y, size, c, text, font, b, i, wd, rect } = a {
-                            let first = objs.first().map_or(null_mut(), |k| (f.FPDFPage_GetObject)(page, *k));
-                            let mut own = if first.is_null() || (f.FPDFPageObj_GetType)(first) != 1 { null_mut() } else { (f.FPDFTextObj_GetFont)(first) };
-                            if !own.is_null() { let have = self.font_chars(page, tp, own); if !text.chars().all(|ch| ch == ' ' || have.contains(&ch)) { own = null_mut() } }
-                            if rect.len() == 4 {
-                                let (p0, p1) = (v.to_page(rect[0] - 0.6, rect[1] - 0.6), v.to_page(rect[2] + 0.6, rect[3] + 0.6));
+                        if let Annot::Edit(e) = a {
+                            let v = self.view(out, page, i as c_int, 0); // координаты блока записаны без поворота
+                            let (list, cov) = self.block_objs(out, page, tp, &v, e, &mut fonts)?;
+                            if let Some(r) = cov {
+                                let (p0, p1) = (v.to_page(r[0], r[1]), v.to_page(r[2], r[3]));
                                 let o = (f.FPDFPageObj_CreateNewRect)(p0.0.min(p1.0) as f32, p0.1.min(p1.1) as f32, (p1.0 - p0.0).abs() as f32, (p1.1 - p0.1).abs() as f32);
                                 (f.FPDFPageObj_SetFillColor)(o, 255, 255, 255, 255);
                                 (f.FPDFPath_SetDrawMode)(o, 1, 0);
                                 (f.FPDFPage_InsertObject)(page, o);
                             }
-                            for t in self.text_objs(out, &v, (*x, *y), *size, c, text, font, *b, *i, &mut fonts, own, *wd)? { (f.FPDFPage_InsertObject)(page, t) }
+                            for t in list { (f.FPDFPage_InsertObject)(page, t) }
                             edited = true;
                         }
                     }
@@ -716,7 +715,8 @@ impl Engine {
     unsafe fn font_chars(&self, page: P, tp: P, font: P) -> std::collections::HashSet<char> {
         let f = &self.f;
         let mut set = std::collections::HashSet::new();
-        if (f.FPDFFont_GetIsEmbedded)(font) == 0 { set.extend((0x21u8..0x7f).map(|c| c as char)) }
+        if (f.FPDFFont_GetIsEmbedded)(font) == 0 { // ширина в документе записана не для всех букв: без неё они лягут друг на друга
+            set.extend((0x21u8..0x7f).filter(|c| { let mut w = 0f32; (f.FPDFFont_GetGlyphWidth)(font, *c as u32, 10.0, &mut w); w > 0.01 }).map(|c| c as char)) }
         if tp.is_null() { return set; }
         for i in 0..(f.FPDFPage_CountObjects)(page).min(40000) {
             let o = (f.FPDFPage_GetObject)(page, i);
@@ -730,126 +730,29 @@ impl Engine {
     }
 
     /// Строки текста как объекты страницы; строка стоит ровно на экране, даже если страница повёрнута.
-    /// `own` — шрифт самого документа (для правки строки), `wd` — прежняя ширина строки: если она была выключена по ширине, такой и останется.
-    unsafe fn text_objs(&self, doc: P, v: &View, at: (f64, f64), size: f64, c: &str, text: &str, font: &str, bold: bool, ital: bool, fonts: &mut HashMap<String, P>, own: P, wd: f64) -> Result<Vec<P>, String> {
+    unsafe fn text_objs(&self, doc: P, v: &View, at: (f64, f64), size: f64, c: &str, text: &str, font: &str, bold: bool, ital: bool, fonts: &mut HashMap<String, P>) -> Result<Vec<P>, String> {
         let f = &self.f;
         let (bytes, lean) = font_file(font, bold, ital);
         let key = format!("{font}/{bold}/{ital}");
-        if own.is_null() && !fonts.contains_key(&key) {
+        if !fonts.contains_key(&key) {
             let p = (f.FPDFText_LoadFont)(doc, bytes.as_ptr(), bytes.len() as u32, 2, 1);
             if p.is_null() { return Err("font".into()); }
             fonts.insert(key.clone(), p);
         }
-        let (face, k, (r, g, b)) = if own.is_null() { (fonts[&key], if lean { 0.21 } else { 0.0 }, rgb(c)) } else { (own, 0.0, rgb(c)) };
+        let (face, k, (r, g, b)) = (fonts[&key], if lean { 0.21 } else { 0.0 }, rgb(c));
         let (o, e) = (v.to_page(at.0, at.1), v.to_page(at.0 + 100.0, at.1));
         let (cos, sin) = ((e.0 - o.0) / 100.0, (e.1 - o.1) / 100.0);
-        let make = |s: &str| { let t = (f.FPDFPageObj_CreateTextObj)(doc, face, size as f32); (f.FPDFText_SetText)(t, wide(s).as_ptr()); t };
-        // Левый и правый край набранной строки относительно её начала.
-        let span = |s: &str| -> (f64, f64) { let t = make(s); let mut q = [0f32; 4]; let ok = (f.FPDFPageObj_GetBounds)(t, &mut q[0], &mut q[1], &mut q[2], &mut q[3]) != 0; (f.FPDFPageObj_Destroy)(t); if ok { (q[0] as f64, q[2] as f64) } else { (0.0, 0.0) } };
         let mut out = vec![];
         for (n, line) in text.lines().enumerate() {
             if line.trim().is_empty() { continue; }
             let base_y = at.1 + size * (1.05 + 1.35 * n as f64);
-            let mut put = |s: &str, dx: f64| {
-                let t = make(s);
-                (f.FPDFPageObj_SetFillColor)(t, r, g, b, 255);
-                let p = v.to_page(at.0 + dx, base_y);
-                (f.FPDFPageObj_Transform)(t, cos, sin, -sin + k * cos, cos + k * sin, p.0, p.1);
-                out.push(t);
-            };
-            let gaps = line.trim().matches(' ').count();
-            let extra = if wd > 0.0 && gaps > 0 && n == 0 { let (l, rt) = span(line.trim_end()); (wd - (rt - l)) / gaps as f64 } else { 0.0 };
-            if extra.abs() < 0.01 || extra < -0.08 * size || extra > 0.5 * size { put(line, 0.0); continue; }
-            // Выключка: слова ставятся по одному, лишнее место делится между пробелами поровну.
-            let (mut at_byte, mut seen) = (0usize, 0usize);
-            for word in line.split(' ') {
-                if !word.is_empty() {
-                    let (wl, wr) = span(word);
-                    let (_, pr) = span(&line[..at_byte + word.len()]);
-                    put(word, pr - (wr - wl) - wl + seen as f64 * extra);
-                }
-                at_byte += word.len() + 1; seen += 1;
-            }
+            let t = (f.FPDFPageObj_CreateTextObj)(doc, face, size as f32); (f.FPDFText_SetText)(t, wide(line).as_ptr());
+            (f.FPDFPageObj_SetFillColor)(t, r, g, b, 255);
+            let p = v.to_page(at.0, base_y);
+            (f.FPDFPageObj_Transform)(t, cos, sin, -sin + k * cos, cos + k * sin, p.0, p.1);
+            out.push(t);
         }
         Ok(out)
-    }
-
-    /// Строка текста под точкой: её объекты, рамка, размер и начертание. Нужна, чтобы править текст на месте.
-    pub fn line(&mut self, id: u32, index: i32, x: f64, y: f64) -> Result<Value, String> {
-        let page = self.page(id, index)?;
-        let (f, d) = (&self.f, &self.docs[&id]);
-        let v = self.view(d.ptr, page, index, 0);
-        let (px, py) = v.to_page(x, y);
-        let (px, py) = (px as f32, py as f32);
-        unsafe {
-            let (mut all, mut covers): (Vec<(i32, [f32; 4])>, Vec<(i32, [f32; 4])>) = (vec![], vec![]);
-            for i in 0..(f.FPDFPage_CountObjects)(page).min(40000) {
-                let o = (f.FPDFPage_GetObject)(page, i);
-                if o.is_null() { continue; }
-                if (f.FPDFPageObj_GetType)(o) == 2 {
-                    // Белая заплатка от прошлой правки: текст под ней считается убранным.
-                    let (mut r, mut g, mut b, mut al, mut fill, mut stroke, mut q) = (0, 0, 0, 0, 0, 0, [0f32; 4]);
-                    if (f.FPDFPageObj_GetFillColor)(o, &mut r, &mut g, &mut b, &mut al) != 0 && r > 250 && g > 250 && b > 250 && al > 250 && (f.FPDFPath_GetDrawMode)(o, &mut fill, &mut stroke) != 0 && fill != 0
-                        && (f.FPDFPageObj_GetBounds)(o, &mut q[0], &mut q[1], &mut q[2], &mut q[3]) != 0 { covers.push((i, q)); }
-                    continue;
-                }
-                if (f.FPDFPageObj_GetType)(o) != 1 { continue; }
-                let (mut m, mut q) = ([0f32; 6], [0f32; 4]);
-                (f.FPDFPageObj_GetMatrix)(o, &mut m);
-                if m[0] <= 0.0 || m[1].abs() > 0.02 * m[0] { continue; } // только обычный горизонтальный текст
-                if (f.FPDFPageObj_GetBounds)(o, &mut q[0], &mut q[1], &mut q[2], &mut q[3]) != 0 { all.push((i, q)); }
-            }
-            all.retain(|(i, q)| { let (cx, cy) = ((q[0] + q[2]) / 2.0, (q[1] + q[3]) / 2.0); !covers.iter().any(|(j, c)| j > i && cx > c[0] && cx < c[2] && cy > c[1] && cy < c[3]) });
-            let Some(&(hi, hq)) = all.iter().find(|(_, q)| px >= q[0] - 1.0 && px <= q[2] + 1.0 && py >= q[1] - 1.0 && py <= q[3] + 1.0) else { return Ok(Value::Null) };
-            let h = hq[3] - hq[1];
-            let mut row: Vec<_> = all.into_iter().filter(|(_, q)| q[3].min(hq[3]) - q[1].max(hq[1]) > 0.6 * h.min(q[3] - q[1])).collect();
-            row.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
-            let k = row.iter().position(|r| r.0 == hi).unwrap_or(0);
-            let (mut a, mut b) = (k, k);
-            while a > 0 && row[a].1[0] - row[a - 1].1[2] < 1.2 * h { a -= 1 }
-            while b + 1 < row.len() && row[b + 1].1[0] - row[b].1[2] < 1.2 * h { b += 1 }
-            let part = &row[a..=b];
-            let tp = (f.FPDFText_LoadPage)(page);
-            let mut text = String::new();
-            for (n, (i, q)) in part.iter().enumerate() {
-                let o = (f.FPDFPage_GetObject)(page, *i);
-                let len = (f.FPDFTextObj_GetText)(o, tp, null_mut(), 0);
-                let mut buf = vec![0u16; len as usize / 2 + 1];
-                (f.FPDFTextObj_GetText)(o, tp, buf.as_mut_ptr(), len);
-                let piece = String::from_utf16_lossy(&buf).trim_end_matches('\0').to_string();
-                if n > 0 && q[0] - part[n - 1].1[2] > 0.18 * h && !text.ends_with(' ') && !piece.starts_with(' ') { text.push(' ') }
-                text.push_str(&piece);
-            }
-            let first = (f.FPDFPage_GetObject)(page, part[0].0);
-            let fo = (f.FPDFTextObj_GetFont)(first);
-            let mut have: Vec<char> = if fo.is_null() { vec![] } else { self.font_chars(page, tp, fo).into_iter().collect() };
-            have.sort_unstable();
-            let have: String = have.into_iter().collect();
-            if !tp.is_null() { (f.FPDFText_ClosePage)(tp) }
-            let (mut m, mut size) = ([0f32; 6], 0f32);
-            (f.FPDFPageObj_GetMatrix)(first, &mut m);
-            (f.FPDFTextObj_GetFontSize)(first, &mut size);
-            let size = if size * m[0] > 1.0 { (size * m[0]) as f64 } else { h as f64 * 0.8 };
-            let font = (f.FPDFTextObj_GetFont)(first);
-            let (mut flags, mut weight, mut angle) = (0, 400, 0);
-            let mut name = String::new();
-            if !font.is_null() {
-                flags = (f.FPDFFont_GetFlags)(font); weight = (f.FPDFFont_GetWeight)(font); (f.FPDFFont_GetItalicAngle)(font, &mut angle);
-                let mut b = vec![0u8; 256];
-                let n = (f.FPDFFont_GetBaseFontName)(font, b.as_mut_ptr() as _, b.len());
-                name = String::from_utf8_lossy(&b[..n.min(b.len())]).to_lowercase();
-            }
-            // У стандартных шрифтов жирность и наклон записаны только в имени.
-            let has = |w: &[&str]| w.iter().any(|k| name.contains(k));
-            let (mut r, mut g, mut bl, mut al) = (0, 0, 0, 255);
-            (f.FPDFPageObj_GetFillColor)(first, &mut r, &mut g, &mut bl, &mut al);
-            let (l, btm, rt, top) = part.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |s, (_, q)| (s.0.min(q[0]), s.1.min(q[1]), s.2.max(q[2]), s.3.max(q[3])));
-            let o = v.to_screen(m[4] as f64, m[5] as f64);
-            Ok(json!({ "objs": part.iter().map(|p| p.0).collect::<Vec<_>>(), "rect": v.rect(l as f64, top as f64, rt as f64, btm as f64), "x": o.0, "y": o.1 - size * 1.05, "size": size,
-                "font": if flags & 1 != 0 || has(&["courier", "mono", "consol"]) { "mono" } else if flags & 2 != 0 || has(&["times", "serif", "georgia", "garamond", "minion"]) && !has(&["sans"]) { "serif" } else { "sans" },
-                "b": weight >= 600 || flags & 0x40000 != 0 || has(&["bold", "black", "heavy", "semibold", "demi"]), "i": angle != 0 || flags & 0x40 != 0 || has(&["italic", "oblique"]),
-                "c": format!("#{r:02x}{g:02x}{bl:02x}"), "text": text.trim_end(), "have": have }))
-        }
     }
 
     unsafe fn write_annot(&self, doc: P, v: &View, a: &Annot, fonts: &mut HashMap<String, P>) -> Result<(), String> {
@@ -928,10 +831,10 @@ impl Engine {
                 let lines: Vec<&str> = text.lines().collect();
                 let long = lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as f64;
                 let a = new(STAMP, v.page_rect([x - 2.0, y - 2.0, x + long * size * 0.75 + 4.0, y + lines.len() as f64 * size * 1.35 + 4.0]))?;
-                for t in self.text_objs(doc, v, (*x, *y), *size, c, text, font, *b, *i, fonts, null_mut(), 0.0)? { (f.FPDFAnnot_AppendObject)(a, t); }
+                for t in self.text_objs(doc, v, (*x, *y), *size, c, text, font, *b, *i, fonts)? { (f.FPDFAnnot_AppendObject)(a, t); }
                 (f.FPDFPage_CloseAnnot)(a);
             }
-            Annot::Edit { .. } | Annot::Cover { .. } => {} // записываются в само содержимое страницы, см. build
+            Annot::Edit(_) | Annot::Cover { .. } => {} // записываются в само содержимое страницы, см. build
             Annot::Img { x, y, w, h, r, data } => {
                 use base64::Engine as _;
                 let raw = base64::engine::general_purpose::STANDARD.decode(data.split_once(',').map_or("", |p| p.1)).map_err(|_| "image")?;
@@ -1102,6 +1005,14 @@ unsafe fn read_annot(f: &Pdfium, a: P, v: &View) -> Option<Value> {
 /// Пиксели начинаются с 56-го байта: PDFium работает только с адресами, кратными четырём.
 const HEAD: usize = 56;
 
+/// То же с прозрачностью: заголовок четвёртой версии с маской альфы.
+fn bmp_clear(w: i32, h: i32) -> Vec<u8> {
+    let mut o = Vec::with_capacity(122 + (w * h * 4) as usize);
+    o.extend(b"BM"); o.extend((122 + w as u32 * h as u32 * 4).to_le_bytes()); o.extend([0; 4]); o.extend(122u32.to_le_bytes());
+    o.extend(108u32.to_le_bytes()); o.extend(w.to_le_bytes()); o.extend((-h).to_le_bytes()); o.extend(1u16.to_le_bytes()); o.extend(32u16.to_le_bytes());
+    for v in [3u32, 0, 2835, 2835, 0, 0, 0x00FF_0000, 0x0000_FF00, 0x0000_00FF, 0xFF00_0000, 0x5769_6E20] { o.extend(v.to_le_bytes()) }
+    o.resize(122, 0); o
+}
 fn bmp_header(w: i32, h: i32) -> Vec<u8> {
     let mut o = Vec::with_capacity(HEAD + (w * h * 4) as usize);
     o.extend(b"BM");

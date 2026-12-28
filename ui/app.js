@@ -15,11 +15,11 @@ const TILE = TI ? TI.convertFileSrc('tile', 'pdf') : '/tile';
 const $ = s => document.querySelector(s), B = document.body;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true }, store.get('cfg', {}));
+const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true, glass: true, clear: 70 }, store.get('cfg', {}));
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.10';
+const VERSION = '0.11';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -117,6 +117,7 @@ function size() {
   sizer.style.width = L.W * ppt() + vw + 'px';
   sizer.style.height = L.H * ppt() + vh + 'px';
   sheet.style.cssText = `left:${offX()}px;top:${padY()}px;width:${L.W * ppt()}px;height:${L.H * ppt()}px`;
+  typeNow?.fit(); // поле правки растёт вместе со страницей
 }
 const cam = () => ({ x: (scroll.scrollLeft + vw / 2 - offX()) / ppt(), y: (scroll.scrollTop + vh / 2 - padY()) / ppt(), z: Z });
 function setCam(c) {
@@ -228,11 +229,41 @@ function pump() {
 }
 const repaint = () => { for (const n of nodes.values()) paint(n); };
 
+/* ---------- стеклянный фон ---------- */
+// Стекло здесь — обои рабочего стола, размытые ядром, с яркостью и тоном по рецепту Space.desk. Картинка неподвижна относительно экрана: окно едет по ней, как стекло.
+const wall = { mons: null, key: '', at: [0, 0], el: $('#wall'), sig: '' };
+const glassOn = () => !!(cfg.glass && wall.mons);
+/** Яркость берётся от тона, цвет от обоев, сверху тонкий слой самого тона. */
+function wallTint() {
+  if (!glassOn()) return;
+  const T = { white: [246, 247, 249], grey: [226, 228, 232], night: [28, 29, 33] }[cfg.paper] || [246, 247, 249], t = cfg.clear / 100, to = .66 - .3 * t, lo = .8 - .3 * t, lum = (r, g, b) => .3 * r + .59 * g + .11 * b, tl = lum(...T), sat = cfg.paper === 'night' ? .45 : .85; // в темноте цвет звучит громче
+  for (const m of wall.mons) { if (!m.px) continue; const o = new ImageData(m.px.width, m.px.height), a = m.px.data, d = o.data;
+    for (let i = 0; i < a.length; i += 4) { const q = tl - lum(a[i], a[i + 1], a[i + 2]); let c = [tl + (a[i] + q - tl) * sat, tl + (a[i + 1] + q - tl) * sat, tl + (a[i + 2] + q - tl) * sat]; const n = Math.min(...c), x = Math.max(...c); if (n < 0) c = c.map(v => tl + (v - tl) * tl / (tl - n)); if (x > 255) c = c.map(v => tl + (v - tl) * (255 - tl) / (x - tl)); for (let j = 0; j < 3; j++) { const s = a[i + j] + (c[j] - a[i + j]) * lo; d[i + j] = s + (T[j] - s) * to; } d[i + 3] = 255; }
+    m.cv.getContext('2d').putImageData(o, 0, 0); }
+}
+const wallMove = () => { if (wall.mons) for (const m of wall.mons) if (m.cv) { const k = devicePixelRatio, [l, top, r, b] = m.r; m.cv.style.transform = `translate(${(l - wall.at[0]) / k}px,${(top - wall.at[1]) / k}px) scale(${(r - l) / k / m.cv.width},${(b - top) / k / m.cv.height})`; } };
+async function wallShow() {
+  if (!glassOn()) return;
+  await Promise.all(wall.mons.filter(m => !m.px).map(async m => { const im = new Image(); im.src = m.u; await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); m.px = g.getImageData(0, 0, c.width, c.height); m.cv = document.createElement('canvas'); m.cv.width = c.width; m.cv.height = c.height; }));
+  wallTint(); wall.el.replaceChildren(...wall.mons.map(m => m.cv).filter(Boolean)); wallMove();
+}
+/** Обои сменились или окно только открылось. Прошлая картинка лежит в хранилище, поэтому фон готов с первого кадра. */
+async function wallLoad() {
+  const r = await api('wall', { key: wall.key }).catch(() => null); if (!r || r.same) return;
+  const first = !wall.mons; wall.mons = r.mons; wall.key = r.key; store.set('wall', r); await wallShow().catch(console.error); if (first) { chrome(); ruler(); }
+}
+function wallStart() {
+  const w = store.get('wall', null); if (w?.mons) { wall.mons = w.mons; wall.key = w.key; wallShow().catch(console.error); }
+  win('place').then(p => { if (p) { wall.at = p; wallMove(); } }).catch(() => {}); setTimeout(wallLoad, 60);
+  addEventListener('focus', wallLoad); addEventListener('resize', wallMove);
+}
+
 /* ---------- пометки ---------- */
 const pt = (f, x, y) => f(x, y);
 /** Поворот страницы на четверть по часовой: h — её прежняя высота. */
 const turn = h => (x, y) => [h - y, x];
 function map(a, f, quarter = 0) {
+  if (a.k === 'edit' && quarter) return a; // правка текста живёт в координатах неповёрнутой страницы
   if (a.k === 'img') { const b = box([f(a.x, a.y), f(a.x + a.w, a.y + a.h)]); return { ...a, x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1], r: ((a.r || 0) + quarter) % 4 }; }
   if (a.k === 'cover') return { ...a, rect: box([f(a.rect[0], a.rect[1]), f(a.rect[2], a.rect[3])]) };
   if (a.k === 'hl') return { ...a, rects: a.rects.map(r => box([pt(f, r[0], r[1]), pt(f, r[2], r[3])])) };
@@ -246,7 +277,8 @@ const fontCss = a => `${a.i ? 'italic ' : ''}${a.b ? '700 ' : ''}${a.size}px ${F
 function bounds(a) {
   if (a.k === 'hl') return box(a.rects.flatMap(r => [[r[0], r[1]], [r[2], r[3]]]));
   if (a.k === 'path') return box(flat(a).flat());
-  if (a.k === 'text' || a.k === 'edit') { mctx.font = fontCss(a); const l = a.text.split('\n'); return [a.x, a.y, a.x + Math.max(10, ...l.map(s => mctx.measureText(s).width)), a.y + l.length * a.size * 1.35]; }
+  if (a.k === 'edit') return [a.x, a.y, a.x + (a.re ? a.w : Math.min(a.w, Math.max(10, a.fit?.ww || a.w))), a.y + (a.fit?.h || a.lh)];
+  if (a.k === 'text') { mctx.font = fontCss(a); const l = a.text.split('\n'); return [a.x, a.y, a.x + Math.max(10, ...l.map(s => mctx.measureText(s).width)), a.y + l.length * a.size * 1.35]; }
   if (a.k === 'img') return [a.x, a.y, a.x + a.w, a.y + a.h];
   if (a.k === 'cover') return a.rect;
   return [a.x, a.y - 20, a.x + 20, a.y];
@@ -270,15 +302,24 @@ const pathTag = (a, x = '') => `<path d="${dstr(a.ops)}" fill="none" stroke="${e
 const pap = () => cfg.paper === 'night' && cfg.keepw ? 'white' : cfg.paper;
 const inkOf = c => pap() === 'night' && c === '#17181a' ? '#eceded' : c;
 const textTag = a => a.text.split('\n').map((l, i) => `<text x="${a.x}" y="${a.y + a.size * (1.05 + 1.35 * i)}" font-size="${a.size}" font-family="${FONTS[a.font] || 'PdfSans'}"${a.b ? ' font-weight="700"' : ''}${a.i ? ' font-style="italic"' : ''} fill="${esc(inkOf(a.c))}" xml:space="preserve">${esc(l)}</text>`).join('');
-/** Исправленная строка: старая закрыта цветом бумаги, новую рисует ядро шрифтом самого документа. */
+/** Исправленный блок: изменившиеся строки закрыты цветом бумаги, новые рисует ядро шрифтом самого документа. Остальные строки видны как были. */
 function editTag(a, p) {
-  const cover = `<rect x="${a.rect[0] - .5}" y="${a.rect[1] - .5}" width="${a.rect[2] - a.rect[0] + 1}" height="${a.rect[3] - a.rect[1] + 1}" fill="var(--paper)"/>`;
-  if (editing === a.id) return cover; if (!p.doc || p.rot) return cover + textTag(a);
-  mctx.font = fontCss(a); const [w] = dims(p), x0 = Math.floor(a.x - 2), y0 = Math.floor(a.y - a.size * .2), x1 = Math.min(w, Math.ceil(Math.max(a.rect[2], a.x + mctx.measureText(a.text).width * 1.25) + 4)), y1 = Math.ceil(a.y + a.size * 1.6);
-  const s = Math.min(8, 2 ** Math.ceil(Math.log2(Math.max(1, ppt() * devicePixelRatio)))), { id, rect, orig, have, ws, k, ...e } = a;
-  const q = JSON.stringify({ id: p.doc, i: p.index, s, p: pap(), r: [x0, y0, x1, y1], a: { k: 'edit', ...e } });
-  return cover + `<image href="${TILE}?ed=${encodeURIComponent(q)}" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" preserveAspectRatio="none"/>`;
+  const g = p.rot % 4 && `<g transform="matrix(${[0, `0 1 -1 0 ${p.h} 0`, `-1 0 0 -1 ${p.w} ${p.h}`, `0 -1 1 0 0 ${p.w}`][p.rot % 4]})">`; return g ? g + editIn(a, p) + '</g>' : editIn(a, p);
 }
+function editIn(a, p) {
+  const box = r => r ? `<rect x="${r[0]}" y="${r[1]}" width="${r[2] - r[0]}" height="${r[3] - r[1]}" fill="var(--paper)"/>` : '';
+  if (editing === a.id) return box([a.rect[0] - 1, a.rect[1] - 1, a.rect[2] + 1, a.rect[3] + 1]);
+  const moved = a.re || Math.abs(a.x - a.at[0]) > .05 || Math.abs(a.y - a.at[1]) > .05, f = a.fit || {}, { w, h } = p, cov = box(moved ? [a.rect[0] - .6, a.rect[1] - .6, a.rect[2] + .6, a.rect[3] + .6] : f.cov);
+  let r = moved ? [a.x - 2, a.y - a.size * .05, a.x + Math.max(f.ww || 0, 8) + a.size * .4, a.y + (f.h || a.lh)] : f.reg; if (!r || !p.doc) return cov;
+  r = [Math.max(0, Math.floor(r[0])), Math.max(0, r[1]), Math.min(w, Math.ceil(r[2])), Math.min(h, r[3])]; if (r[2] <= r[0] || r[3] <= r[1]) return cov;
+  const s = Math.min(8, 2 ** Math.ceil(Math.log2(Math.max(1, ppt() * devicePixelRatio))));
+  // Верх и низ точно по точкам картинки, чтобы не задеть соседние строки.
+  r[1] = Math.ceil(r[1] * s) / s; r[3] = Math.floor(r[3] * s) / s;
+  const { id, fit, k, ...e } = a, key = JSON.stringify([p.doc, p.index, s, pap(), r]) + a.rev; let url = blkUrl.get(key);
+  if (!url) { url = TILE + '?ed=' + encodeURIComponent(JSON.stringify({ id: p.doc, i: p.index, s, p: pap(), r, a: { k: 'edit', ...e } })); if (blkUrl.size > 200) blkUrl.clear(); blkUrl.set(key, url); }
+  return cov + `<image href="${esc(url)}" x="${r[0]}" y="${r[1]}" width="${r[2] - r[0]}" height="${r[3] - r[1]}" preserveAspectRatio="none"/>`;
+}
+const blkUrl = new Map();
 function paint(n) {
   const [w, h] = dims(n.p), vb = `0 0 ${w} ${h}`, A = n.p.annots;
   n.hl.setAttribute('viewBox', vb); n.ov.setAttribute('viewBox', vb);
@@ -444,7 +485,7 @@ const secAt = i => { let s = null; for (const x of secs) if (x.pos <= i) s = x; 
 function whiteAreas() {
   if (pap() === cfg.paper) return [];
   const o = rc.getBoundingClientRect(), k = ppt(), x0 = offX() - scroll.scrollLeft - o.left, y0 = padY() - scroll.scrollTop - o.top;
-  if (!cfg.split) return cfg.deskd ? [[x0, y0, L.W * k, L.H * k]] : [[0, 0, o.width, o.height]];
+  if (!cfg.split) return cfg.deskd || glassOn() ? [[x0, y0, L.W * k, L.H * k]] : [[0, 0, o.width, o.height]];
   return [...nodes.values()].map(n => { const [w, h] = dims(n.p); return [x0 + L.x[n.i] * k, y0 + L.y[n.i] * k, w * k, h * k]; }).filter(r => r[0] < o.width && r[0] + r[2] > 0);
 }
 let rulerT = 0, rst = null;
@@ -502,10 +543,11 @@ function marksOf() {
 /* ---------- панели ---------- */
 function chrome() {
   rst = null;
-  B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
+  B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', glassOn() && 'glass', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
   document.documentElement.lang = cfg.lang;
   $('#tl').innerHTML = doc ? `<button class="g pill" data-a="lib" title="${esc(t.lib)}"><span>${esc(doc.name)}</span>${dirty() ? '<i></i>' : ''}</button><nav class="menu">${menus()}</nav>` : '';
   $('#tr').innerHTML = (doc ? `<button class="g t" data-a="view" aria-label="${t.view}" title="${t.view}" style="margin-right:8px">${ic(D.view)}</button>` : '') + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
+  if (wall.sig !== cfg.paper) { wall.sig = cfg.paper; wallTint(); }
   bar(); counter(); ruler();
 }
 function bar() {
@@ -622,7 +664,8 @@ function cover() {
 const three = (list, act, on, names, extra = () => '') => `<div class="three">${list.map((v, i) => `<button data-a="${act}:${v}" aria-pressed="${on === v}" class="${on === v ? 'solid' : 'quiet'}">${extra(i)}${names[i]}</button>`).join('')}</div>`;
 const viewHtml = () => `<div class="g thick view"><small>${t.order}</small>${three(['col', 'rows', 'cols'], 'arr', cfg.arr, t.arr, i => ic(D.arr[i], '0 0 40 34'))}
 ${cfg.arr === 'col' ? '' : `<div class="ln">${cfg.arr === 'rows' ? t.perRow : t.perCol}<span style="display:flex;align-items:center">${tb('per:-1', D.minus, t.less)}<b style="font-weight:500;min-width:22px;text-align:center">${cfg.per}</b>${tb('per:1', D.plus, t.more)}</span></div>`}
-<label>${t.split}<input type="checkbox" id="split" ${cfg.split ? 'checked' : ''}></label><small>${t.paper}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${cfg.paper === 'night' ? `<label>${t.keepw}<input type="checkbox" id="keepw" ${cfg.keepw ? 'checked' : ''}></label>${cfg.keepw ? `<label>${t.deskd}<input type="checkbox" id="deskd" ${cfg.deskd ? 'checked' : ''}></label>` : ''}` : ''}
+<label>${t.split}<input type="checkbox" id="split" ${cfg.split ? 'checked' : ''}></label><small>${t.paper}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${cfg.paper === 'night' ? `<label>${t.keepw}<input type="checkbox" id="keepw" ${cfg.keepw ? 'checked' : ''}></label>${cfg.keepw && !glassOn() ? `<label>${t.deskd}<input type="checkbox" id="deskd" ${cfg.deskd ? 'checked' : ''}></label>` : ''}` : ''}
+${`<label>${t.glass}<input type="checkbox" id="glass" ${cfg.glass ? 'checked' : ''}></label>${cfg.glass ? `<label class="ln">${t.glassT}<input type="range" id="clear" min="0" max="100" value="${cfg.clear}" style="width:120px"></label>` : ''}`}
 <div><div class="ln"><small>${t.zoom}</small><span id="zv">${Math.round(Z * 100)}%</span></div><input type="range" id="zoom" aria-label="${t.zoom}" min="-332" max="300" value="${Math.round(Math.log2(Z) * 100)}"></div>
 <label>${t.autohide}<input type="checkbox" id="auto" ${cfg.auto ? 'checked' : ''}></label><div class="ln">${t.lang}<span style="display:flex;gap:6px">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button class="pill ${cfg.lang === k ? 'solid' : 'quiet'}" data-a="lang:${k}">${n}</button>`).join('')}</span></div></div>`;
 function navList(follow) {
@@ -652,7 +695,7 @@ const COMMANDS = [
   ['edit', [['undo', D.undo, 'Ctrl Z'], ['redo', D.redo, 'Ctrl Y'], ['text', D.text, '', 'add text додати текст шрифт font'], ['marker', D.mark, '', 'highlight виділити'], ['pen', D.pen, '', 'shapes'], ['note', D.note], ['sign', D.sign, '', 'підпис'], ['eraser', D.erase], ['picture', D.img, '', 'image photo картинка ілюстрація']]],
   ['pages', [['order', D.pages, '', 'reorder thumbnails'], ['merge', D.merge, '', 'об’єднати merge'], ['extract', D.out, '', 'split розділити'], ['delete', D.trash], ['rotate', D.rot], ['insert', D.plus]]],
   ['nav', [['goto', D.goto, 'Ctrl G', 'go to goto до на'], ['find', D.find, 'Ctrl F', 'search пошук'], ['contents', D.list, '', 'outline закладки'], ['back', D.back, 'Alt ←'], ['fwd', D.fwd, 'Alt →'], ['first', D.up, 'Ctrl Home'], ['last', D.down, 'Ctrl End']]],
-  ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.fitp, 'Ctrl 9'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ']]],
+  ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.fitp, 'Ctrl 9'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ']]],
   ['about', [['about', D.info], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
 /** Чего нет у файла, который открыт только для просмотра. */
@@ -662,7 +705,7 @@ const OWN = /\.(docx|docm|dotx|pptx|pptm|ppsx)$/i;
 const can = k => k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
 const NEXT = { bottom: 'left', left: 'top', top: 'right', right: 'bottom' };
 /** Название команды говорит, что случится сейчас, а не как она называется вообще. */
-const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'exact' && doc && !doc.own ? t.c.quick : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
+const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'exact' && doc && !doc.own ? t.c.quick : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'glass' ? (cfg.glass ? t.c.glassOff : t.c.glass) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
 const tick = k => k === cfg.arr ? '✓' : '';
 const menus = () => COMMANDS.map(([g, items]) => [g, items.filter(([k]) => can(k))]).filter(x => x[1].length).map(([g, items]) => `<div class="mi"><button class="mt" aria-haspopup="true">${t.g[g]}</button><div class="ddw"><div class="dd g thick">${items.map(([k, d, hint = '']) => `<button class="row" data-a="do:${k}">${ic(d)}<span>${esc(label(k))}</span><em>${hint || tick(k)}</em></button>`).join('')}</div></div></div>`).join('') + tb('do:cmd', D.find, t.all) + tb('do:zen', D.full, t.c.zen);
 const VERB = { delete: 'delete|видалити', extract: 'extract|витягти', rotate: 'rotate|повернути', print: 'print|друк|друкувати' };
@@ -674,7 +717,7 @@ function cmdList() {
   if (go) { const n = +(go[1] || go[2] || 0); if (n >= 1 && n <= pages.length) add(t.goG, D.goto, t.goPage + n, 'Enter', () => { show(null); goTo(n - 1); }); else add(t.goG, D.goto, n ? t.goNo + pages.length : t.goHint + pages.length, '', () => {}); }
   for (const k in VERB) { const m = doc && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
   for (const [g, items] of COMMANDS) for (const [k, d, hint = '', x = ''] of items) {
-    if (!doc && !['open', 'lang', 'night', 'zen', 'lib', 'about'].includes(k)) continue; if (!can(k)) continue;
+    if (!doc && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about'].includes(k)) continue; if (!can(k)) continue;
     if (!q || [T.uk.c[k], T.en.c[k], T.uk.g[g], T.en.g[g], x].join(' ').toLowerCase().includes(q)) add(t.g[g], d, label(k), hint || tick(k), () => { show(null); act[k](); });
   }
   // Слово, которого нет среди команд, скорее всего ищут в самом документе.
@@ -699,12 +742,13 @@ const act = {
   async merge() { const l = await win('pick', { many: true }); if (l?.length) merge(l); },
   async extract(l) { if (!l) return show('cmd', cfg.lang === 'en' ? 'extract ' : 'витягти '); const f = await win('target', { name: base() + t.part + '.pdf' }); if (f) api('save', { id: 0, path: f, pages: l.map(i => wire(pages[i])) }).then(() => say(t.saved), fail); },
   delete(l) { if (!l) return show('cmd', cfg.lang === 'en' ? 'delete ' : 'видалити '); if (l.length >= pages.length) return say(t.onePage); const s = new Set(l); commit(pages.filter((_, i) => !s.has(i))); },
-  rotate(l = [cur]) { const s = new Set(l); commit(pages.map((p, i) => s.has(i) ? { ...p, rot: (p.rot + 1) % 4, annots: p.annots.map(a => map(a, turn(dims(p)[1]), 1)) } : p)); },
+  async rotate(l = [cur]) { await finish(); picked = null; const s = new Set(l); commit(pages.map((p, i) => s.has(i) ? { ...p, rot: (p.rot + 1) % 4, annots: p.annots.map(a => map(a, turn(dims(p)[1]), 1)) } : p)); },
   insert() { const [w, h] = dims(pages[cur]), n = pages.slice(); n.splice(cur + 1, 0, { uid: ++uid, doc: 0, index: 0, rot: 0, w, h, annots: [], seen: true }); commit(n); goTo(cur + 1); },
   text: () => setTool('text'), marker: () => setTool('marker'), pen: () => setTool('pen'), note: () => setTool('note'), sign: () => setTool('sign'), eraser() { if (doc.view) return say(t.viewOnly); if (tool !== 'marker' && tool !== 'pen') setTool('pen'); erase = true; bar(); }, undo: () => step(true), redo: () => step(false),
   zen() { zen = !zen; hidden = false; if (zen) { tool = 'select'; erase = false; } win('full', { on: zen }); chrome(); repaint(); say(zen ? t.zenOn : t.zenOff); }, fit() { const s = spot(); s.z = Math.min(8, (vw - 60) / ppt(cfg.arr === 'col' ? L.W : dims(pages[cur])[0])); s.dx = dims(pages[cur])[0] / 2; fly(toCam(s)); }, whole() { const [w, h] = dims(pages[cur]); fly({ x: L.x[cur] + w / 2, y: L.y[cur] + h / 2, z: fitZ(cur) }); },
   col: () => setArr('col'), rows: () => setArr('rows'), cols: () => setArr('cols'), split() { cfg.split = !cfg.split; keep(); chrome(); relay(); }, night() { cfg.paper = cfg.paper === 'night' ? 'white' : 'night'; keep(); chrome(); repaint(); draw(); }, dock() { cfg.dock = NEXT[cfg.dock]; keep(); chrome(); },
   lang: () => lang(cfg.lang === 'uk' ? 'en' : 'uk'),
+  glass(v) { cfg.glass = v == null ? !cfg.glass : v; keep(); chrome(); wallShow(); ruler(); },
   keepw(v) { cfg.keepw = v == null ? !cfg.keepw : v; if (cfg.keepw && cfg.paper !== 'night') cfg.paper = 'night'; keep(); chrome(); repaint(); draw(); },
   lib: () => show('lib'), cmd: () => show('cmd'),
   github: () => win('url', { url: 'https://github.com/soobshoob' }).catch(fail),
@@ -721,7 +765,7 @@ function lang(k) { cfg.lang = k; keep(); t = T[k]; chrome(); if (panel === 'view
 const base = () => doc.name.replace(/\.[a-z]{3,4}$/i, '');
 /** Документ в другом формате. В файл попадает то, что сейчас на экране, вместе с несохранёнными правками. */
 async function turn2(ext) {
-  finish(); const path = await win('target', { ext, name: base() + '.' + ext }); if (!path) return;
+  await finish(); const path = await win('target', { ext, name: base() + '.' + ext }); if (!path) return;
   try { await track('export', { path, to: ext, id: pages.some(p => p.doc === doc.id) ? doc.id : 0, pages: pages.map(wire) }, path.split(/[\\/]/).pop()); ready(path); } catch (e) { if (e !== 'cancel') fail(e); }
 }
 const wire = p => ({ doc: p.doc, index: p.index, rot: p.rot, seen: p.seen, w: dims(p)[0], h: dims(p)[1], annots: p.annots.map(({ id, ...a }) => a) });
@@ -773,7 +817,7 @@ const forget = p => store.set('recent', store.get('recent', []).filter(x => x.pa
 const plain = l => l.length === doc.count && l.every((p, i) => p.doc === doc.id && p.index === i && !p.rot);
 async function save(as) {
   if (!doc) return false;
-  finish();
+  await finish();
   let path = doc.path; as ||= !!doc.view; // исходный файл Word или Excel не трогаем: сохраняется новый PDF
   if (as) { path = await win('target', { name: base() + (doc.view ? '' : t.copy) + '.pdf' }); if (!path) return false; }
   try {
@@ -908,19 +952,20 @@ scroll.addEventListener('pointerdown', async e => {
   if (tool === 'note') { const [nx, ny] = onSheet(p, x, y), a = { k: 'note', id: ++uid, x: nx, y: ny, text: '' }; tool = 'select'; noteOpen = a.id; edit(p.uid, l => l.concat(a)); chrome(); n.nt.querySelector('textarea')?.focus(); e.preventDefault(); return; }
   if (tool === 'text') {
     e.preventDefault();
-    const old = p.annots.find(a => (a.k === 'text' || a.k === 'edit') && inBox(bounds(a), x, y));
+    const old = p.annots.find(a => (a.k === 'text' || a.k === 'edit' && !p.rot) && inBox(bounds(a), x, y));
     if (!old && p.doc && !p.rot) {
-      // Щелчок по строке документа: она становится редактируемой.
-      const r = await api('line', { id: p.doc, index: p.index, x, y }).catch(() => null);
-      if (r && tool === 'text' && !typeNow) return type(n, { k: 'edit', id: ++uid, ...r, orig: r.text, wd: r.rect[2] - r.x }, true);
+      // Щелчок по тексту документа: редактируемым становится весь блок.
+      const r = await api('block', { id: p.doc, index: p.index, x, y }).catch(() => null);
+      if (r && tool === 'text' && !typeNow) return typeBlock(n, { k: 'edit', id: ++uid, ...r, rev: 0 }, true, [e.clientX, e.clientY]);
     }
+    if (old?.k === 'edit') return typeBlock(n, old, false, [e.clientX, e.clientY]);
     type(n, old || { k: 'text', id: ++uid, x, y: y - cfg.size * .7, size: cfg.size, c: cfg.pen, text: '', font: cfg.font, b: cfg.bold, i: cfg.ital }, !old); return;
   }
   if (tool === 'select') {
     const g = picked && picked.u === p.uid && p.annots.find(a => a.id === picked.id);
     if (g && g.k !== 'hl') { const b = bounds(g); if (Math.hypot(x - b[2] - m, y - b[3] - m) < 14 / ppt()) { drag = { k: 'scale', n, i: n.i, a: g, b }; scroll.setPointerCapture(e.pointerId); return; } }
-    const a = [...p.annots].reverse().find(a => a.k !== 'hl' && a.k !== 'note' && (touches(a, x, y, m) || g === a && inBox(bounds(a), x, y, m)));
-    if (a) { if (e.detail === 2 && (a.k === 'text' || a.k === 'edit')) { tool = 'text'; Object.assign(cfg, { font: a.font || 'sans', bold: !!a.b, ital: !!a.i, size: Math.round(a.size) }); bar(); return type(n, a); } picked = { u: p.uid, id: a.id }; sel = null; repaint(); drag = { k: 'move', n, i: n.i, a, from: [x, y] }; scroll.setPointerCapture(e.pointerId); return; }
+    const a = [...p.annots].reverse().find(a => a.k !== 'hl' && a.k !== 'note' && !(a.k === 'edit' && p.rot) && (touches(a, x, y, m) || g === a && inBox(bounds(a), x, y, m)));
+    if (a) { if (e.detail === 2 && a.k === 'edit') { tool = 'text'; bar(); return typeBlock(n, a, false, [e.clientX, e.clientY]); } if (e.detail === 2 && a.k === 'text') { tool = 'text'; Object.assign(cfg, { font: a.font || 'sans', bold: !!a.b, ital: !!a.i, size: Math.round(a.size) }); bar(); return type(n, a); } picked = { u: p.uid, id: a.id }; sel = null; repaint(); drag = { k: 'move', n, i: n.i, a, from: [x, y] }; scroll.setPointerCapture(e.pointerId); return; }
   }
   if (picked) { picked = null; repaint(); }
   const start = { u: p.uid, x, y, cx: e.clientX, cy: e.clientY, shift: e.shiftKey }; drag = { k: 'sel', start, clicks: e.detail }; scroll.setPointerCapture(e.pointerId);
@@ -940,7 +985,7 @@ scroll.addEventListener('pointermove', e => {
   if (!doc) return;
   if (!drag) {
     if (tool !== 'select' || erase || space) return; cancelAnimationFrame(tip2);
-    tip2 = requestAnimationFrame(() => { const h = under(e); if (!h?.in) { scroll.style.cursor = ''; return; } const a = chars(h.p); if (!a) textOf(h.p); scroll.style.cursor = linkAt(h) ? 'pointer' : h.p.annots.some(q => q.k !== 'hl' && touches(q, h.x, h.y, 6 / ppt())) ? 'move' : a && charAt(a, h.x, h.y).hit ? 'text' : ''; });
+    tip2 = requestAnimationFrame(() => { const h = under(e); if (!h?.in) { scroll.style.cursor = ''; return; } const a = chars(h.p); if (!a) textOf(h.p); scroll.style.cursor = linkAt(h) ? 'pointer' : h.p.annots.some(q => q.k !== 'hl' && !(q.k === 'edit' && h.p.rot) && touches(q, h.x, h.y, 6 / ppt())) ? 'move' : a && charAt(a, h.x, h.y).hit ? 'text' : ''; });
     return;
   }
   const d = drag;
@@ -963,6 +1008,7 @@ scroll.addEventListener('pointermove', e => {
   if (d.k === 'move' || d.k === 'scale') {
     const q = local(e, d.i); let a;
     if (d.k === 'move') { const dx = q[0] - d.from[0], dy = q[1] - d.from[1]; a = map(d.a, (x, y) => [x + dx, y + dy]); }
+    else if (d.a.k === 'edit') a = { ...d.a, w: Math.max(d.a.size * 3, q[0] - d.a.x), re: true, wide: true }; // у блока текста угол меняет ширину, строки переносятся заново
     else { const b = d.b, k = Math.max(.15, Math.max((q[0] - b[0]) / (b[2] - b[0] || 1), (q[1] - b[1]) / (b[3] - b[1] || 1))); a = map(d.a, (x, y) => [b[0] + (x - b[0]) * k, b[1] + (y - b[1]) * k]); if (a.k === 'text') a.size = Math.max(4, d.a.size * k); }
     d.next = a; const p = d.n.p; d.n.p = { ...p, annots: p.annots.map(o => o.id === a.id ? a : o) }; paint(d.n); return;
   }
@@ -988,6 +1034,7 @@ const up = e => {
   if (d.k === 'pan') { bar(); return; }
   if (d.k === 'erase') { if (d.next !== pages) commit(d.next); return; }
   if (d.k === 'draw') { d.live?.remove(); if (d.ops && (cfg.shape === 0 ? d.pts.length > 1 : d.far)) edit(d.n.p.uid, l => l.concat({ k: 'path', id: ++uid, c: cfg.pen, w: cfg.w, dash: cfg.dash, ops: d.ops })); return; }
+  if (d.next?.wide) { const { wide, fit, id, k, ...b } = d.next, p = d.n.p; api('fit', { id: p.doc, index: p.index, b }).then(f => edit(p.uid, l => l.map(o => o.id === id ? { ...b, id, k, fit: f, rev: (b.rev || 0) + 1 } : o)), fail); return; }
   if (d.k === 'move' || d.k === 'scale') { if (d.next) edit(d.n.p.uid, l => l.map(o => o.id === d.next.id ? d.next : o)); return; }
   if (d.k === 'sel') {
     const h = under(e);
@@ -1007,24 +1054,66 @@ const up = e => {
 };
 scroll.addEventListener('pointerup', up); scroll.addEventListener('pointercancel', () => { if (drag) { const n = drag.n; drag.live?.remove(); drag = null; busy(false); if (n) n.p = pages[n.i]; repaint(); } });
 /** Набор текста прямо на странице. */
-let typeNow = null;
+var typeNow = null; // var: размеры листа считаются раньше, чем загрузится этот раздел
 function type(n, a, isNew) {
   finish(); picked = null; editing = a.id; paint(n);
   const el = document.createElement('textarea'), [w, h] = dims(n.p); el.className = 'typing'; el.value = a.text; el.spellcheck = false; el.rows = 1;
-  const fit = () => { const b = bounds({ ...a, text: el.value || ' ' }), s = ppt(); el.style.cssText = `left:${a.x / w * 100}%;top:${a.y / h * 100}%;font:${fontCss({ ...a, size: a.size * s })};line-height:1.35;color:${inkOf(a.c)};${a.k === 'edit' ? `background:var(--paper);box-shadow:0 0 0 4px var(--paper);min-width:${(a.rect[2] - a.x) * s}px;` : ''}width:${(b[2] - b[0] + a.size) * s}px;height:${(b[3] - b[1]) * s}px`; };
+  const fit = () => { const b = bounds({ ...a, text: el.value || ' ' }), s = ppt(); el.style.cssText = `left:${a.x / w * 100}%;top:${a.y / h * 100}%;font:${fontCss({ ...a, size: a.size * s })};line-height:1.35;color:${inkOf(a.c)};width:${(b[2] - b[0] + a.size) * s}px;height:${(b[3] - b[1]) * s}px`; };
   fit(); el.oninput = fit; n.nt.appendChild(el); setTimeout(() => el.focus(), 0);
   typeNow = { fit, a, done() { typeNow = null; editing = null; const v = el.value.replace(/\s+$/, ''); el.remove();
-    const ed = a.k === 'edit', o = { ...a, text: v }; delete o.dirty;
-    if (ed) {
-      mctx.font = fontCss(a); const gaps = v.trim().split(' ').length - 1, extra = gaps > 0 && !v.includes('\n') ? (a.wd - mctx.measureText(v).width) / gaps : 0;
-      o.ws = Math.abs(extra) < .01 || extra < -.08 * a.size || extra > .5 * a.size ? 0 : extra;
-      if (v !== a.orig && a.have != null && [...v].some(ch => ch !== ' ' && ch !== '\n' && !a.have.includes(ch))) say(t.fontSub);
-    }
-    if (ed && isNew ? v !== a.orig : isNew ? v : v !== a.text || a.dirty) edit(n.p.uid, l => isNew ? l.concat(o) : v || ed ? l.map(q => q.id === a.id ? o : q) : l.filter(q => q.id !== a.id));
+    const o = { ...a, text: v }; delete o.dirty;
+    if (isNew ? v : v !== a.text || a.dirty) edit(n.p.uid, l => isNew ? l.concat(o) : v ? l.map(q => q.id === a.id ? o : q) : l.filter(q => q.id !== a.id));
     const m = nodes.get(n.p.uid); if (m) paint(m); } };
   el.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') finish(); };
 }
-const finish = () => { typeNow?.done(); const x = document.activeElement; if (x?.dataset?.nt) noteSave(x); };
+/* ---------- правка текста блоком ---------- */
+const spreadS = r => r.flatMap(([n, s]) => Array(n).fill(s)), packS = v => { const o = []; for (const s of v) if (o.length && o[o.length - 1][1] === s) o[o.length - 1][0]++; else o.push([1, s]); return o; };
+/** Абзац документа становится полем ввода на своём месте: строки переносятся сами, у каждого слова остаются свой размер, цвет и начертание. */
+function typeBlock(n, src, isNew, at) {
+  finish(); picked = null; sel = null;
+  const a = { ...src, styles: src.styles.map(s => ({ ...s })) }, p = n.p, [w, h] = dims(p); editing = a.id; paint(n);
+  const el = document.createElement('div'); el.className = 'typing blk'; el.contentEditable = 'true'; el.spellcheck = false; el.setAttribute('role', 'textbox'); el.setAttribute('aria-multiline', 'true'); el.setAttribute('aria-label', t.tools.text);
+  const css = s => `font-family:${FONTS[s.font] || 'PdfSans'};line-height:0;font-size:calc(var(--k)*${s.size}px);font-weight:${s.b ? 700 : 400};font-style:${s.i ? 'italic' : 'normal'};color:${inkOf(s.c)}${s.up ? `;position:relative;top:calc(var(--k)*${-s.up}px)` : ''}`;
+  const write = (text, sty) => {
+    let q = 0; el.innerHTML = text.split('\n').map((l, i) => { const c = sty.slice(q, q + l.length); q += l.length + 1; let o = 0; const j = Math.min(i, a.ind.length - 1), first = a.ind[j] || 0, rest = a.pad[j] || 0;
+      return `<div style="padding-left:calc(var(--k)*${rest}px);text-indent:calc(var(--k)*${first - rest}px)">` + (packS(c).map(([m, s]) => { const v = l.slice(o, o += m); return `<span data-s="${s}" style="${css(a.styles[s])}">${esc(v)}</span>`; }).join('') || '<br>') + '</div>'; }).join('');
+  };
+  // Разметка поля читается обратно посимвольно; куда бы браузер ни вставил букву, она берёт начертание соседней.
+  const read = () => {
+    const out = [], sty = [], pos = []; let last = 0; const rows = [...el.childNodes].filter(x => x.nodeType === 1 && x.tagName === 'DIV').length ? [...el.childNodes] : [el];
+    rows.forEach((row, i) => { if (i) { out.push('\n'); sty.push(last); } const tw = document.createTreeWalker(row, 5); let x = row.nodeType === 3 ? row : tw.nextNode(), br = 0; for (; x; x = row.nodeType === 3 ? null : tw.nextNode()) {
+      if (x.nodeType === 1) { if (x.tagName === 'BR') br++; else if (x.tagName === 'DIV' && out.length && out[out.length - 1] !== '\n') { out.push('\n'); sty.push(last); } continue; }
+      const s = +(x.parentElement.closest('[data-s]')?.dataset.s ?? last); pos.push([x, out.length]); for (const ch of x.data.replace(/\u00a0/g, ' ')) { out.push(ch); sty.push(s); } last = s; } });
+    // Emoji занимают два места в строке браузера и одно здесь, поэтому счёт идёт по символам.
+    return { text: out.join(''), chars: out, sty, pos };
+  };
+  const fit = () => { const k = ppt(), base = a.size * 1.05, asc = a.lh / 2 + .3465 * a.size; el.style.cssText = `--k:${k};left:${a.x / w * 100}%;top:${(a.y + base - asc) / h * 100}%;width:${(a.w + .6) * k}px;line-height:${a.lh * k}px;text-align:${{ j: 'justify', c: 'center', r: 'right' }[a.al] || 'left'};min-height:${a.lh * a.rows.length * k}px`; };
+  // Поле не прячется под нижней панелью.
+  const show = () => { const b = el.getBoundingClientRect(), lo = innerHeight - 150; if (b.bottom > lo && b.top > 90) scroll.scrollTop += Math.min(b.bottom - lo, b.top - 90); };
+  const span = () => { const s = getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) return null; const { pos } = read(), r = s.getRangeAt(0), f = (nd, o) => { const q = pos.find(q => q[0] === nd); if (q) return q[1] + [...nd.data.slice(0, o)].length; const nx = pos.find(q => !(nd.compareDocumentPosition(q[0]) & 2) && (nd.childNodes[o] ? !(nd.childNodes[o].compareDocumentPosition(q[0]) & 2) : false)); return nx ? nx[1] : pos.length ? pos[pos.length - 1][1] + [...pos[pos.length - 1][0].data].length : 0; }; return [f(r.startContainer, r.startOffset), f(r.endContainer, r.endOffset)]; };
+  const select = (x, y) => { const { pos } = read(), f = v => { const q = [...pos].reverse().find(q => q[1] <= v) || pos[0]; return q ? [q[0], [...q[0].data].slice(0, v - q[1]).join('').length] : [el, 0]; }, r = document.createRange(); r.setStart(...f(x)); r.setEnd(...f(y)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+  write(a.text, spreadS(a.sty)); fit(); n.nt.appendChild(el);
+  const was = JSON.stringify([a.text, a.sty, a.styles]);
+  setTimeout(() => { el.focus({ preventScroll: true }); const c = at && document.caretRangeFromPoint?.(...at); if (c && el.contains(c.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(c); } look(); show(); }, 0);
+  /** Панель показывает начертание там, где стоит курсор. */
+  const look = () => { const q = span(), { sty } = read(), s = a.styles[sty[Math.max(0, (q ? q[0] : 1) - (q && q[0] === q[1] ? 1 : 0))] ?? 0]; if (!s) return; const o = { font: s.font, bold: !!s.b, ital: !!s.i, size: Math.round(s.size), pen: s.c }; if (Object.keys(o).some(k => cfg[k] !== o[k])) { Object.assign(cfg, o); bar(); } };
+  el.onkeyup = el.onpointerup = () => look(); el.onpointerdown = e => e.stopPropagation();
+  el.onpaste = e => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\r/g, '')); };
+  el.ondrop = e => e.preventDefault();
+  el.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); finish(); } else if ((e.ctrlKey || e.metaKey) && 'bi'.includes(e.key.toLowerCase())) { e.preventDefault(); hand[e.key.toLowerCase() === 'b' ? 'bold' : 'ital'](); } };
+  typeNow = { fit, a, block: true,
+    // Выделенное меняется отдельно, без выделения меняется весь блок.
+    set(o) { const q = span(), r = read(), sty = r.sty.length ? r.sty : [0], all = !q || q[0] === q[1], [x, y] = all ? [0, sty.length] : q, made = new Map(); for (let i = x; i < y; i++) { const s = sty[i]; if (!made.has(s)) { const z = { ...a.styles[s] }; if ('c' in o) z.c = o.c; if ('size' in o) z.size = o.size; if ('font' in o && o.font !== z.font) { z.font = o.font; z.name = ''; z.o = -1; z.hz = 1; } if ('b' in o && o.b !== z.b) { z.b = o.b; z.o = -1; } if ('i' in o && o.i !== z.i) { z.i = o.i; z.o = -1; } let k = a.styles.findIndex(v => JSON.stringify(v) === JSON.stringify(z)); if (k < 0) k = a.styles.push(z) - 1; made.set(s, k); } sty[i] = made.get(s); }
+      if (all && 'size' in o) { a.lh *= o.size / a.size; a.size = o.size; a.dirty = true; } write(r.text, sty); fit(); el.focus({ preventScroll: true }); if (q) select(...q); },
+    async done() {
+      typeNow = null; const r = read(), chars = r.chars, sty = r.sty; while (chars.length && /\s/.test(chars[chars.length - 1])) { chars.pop(); sty.pop(); } el.remove();
+      const o = { ...a, text: chars.join(''), sty: packS(sty), rev: (a.rev || 0) + 1 }, end = () => { if (editing === a.id) editing = null; const m = nodes.get(p.uid); if (m) paint(m); };
+      if (JSON.stringify([o.text, o.sty, o.styles]) === was) return end();
+      const { id, k, fit, ...b } = o; o.fit = await api('fit', { id: p.doc, index: p.index, b }).catch(e => (fail(e), null)); if (!o.fit) return end();
+      if (o.fit.sub) say(t.fontSub); editing = null; edit(p.uid, l => l.some(q => q.id === a.id) ? l.map(q => q.id === a.id ? o : q) : l.concat(o)); end();
+    } };
+}
+const finish = () => { const r = typeNow?.done(), x = document.activeElement; if (x?.dataset?.nt) noteSave(x); return r; };
 const noteSave = el => { const id = +el.dataset.nt, p = pages.find(p => p.annots.some(a => a.id === id)), a = p?.annots.find(a => a.id === id); if (a && a.text !== el.value) edit(p.uid, l => l.map(o => o.id === id ? { ...o, text: el.value } : o)); };
 sizer.addEventListener('focusout', e => { if (e.target.dataset?.nt) noteSave(e.target); });
 sizer.addEventListener('click', e => {
@@ -1128,7 +1217,7 @@ const hand = {
   do: k => { const e = $('#tl'); e.classList.add('shut'); document.activeElement?.blur(); e.addEventListener('pointerleave', () => e.classList.remove('shut'), { once: true }); act[k](); },
   bold: () => style({ b: cfg.bold = !cfg.bold }), ital: () => style({ i: cfg.ital = !cfg.ital }),
   cmd: () => show('cmd'), view: () => show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
-  min: () => win('min'), max: () => win('max'), quit, tool: setTool, shape: v => { cfg.shape = +v; erase = false; keep(); bar(); }, color: c => { if (tool === 'marker') cfg.ink = c; else cfg.pen = c; erase = false; keep(); bar(); if (typeNow) { typeNow.a.c = c; typeNow.a.dirty = true; typeNow.fit(); } },
+  min: () => win('min'), max: () => win('max'), quit, tool: setTool, shape: v => { cfg.shape = +v; erase = false; keep(); bar(); }, color: c => { if (tool === 'marker') cfg.ink = c; else cfg.pen = c; erase = false; keep(); bar(); if (typeNow?.block) typeNow.set({ c }); else if (typeNow) { typeNow.a.c = c; typeNow.a.dirty = true; typeNow.fit(); } },
   dash: v => { cfg.dash = !!+v; keep(); bar(); }, width: v => { cfg.w = +v; keep(); bar(); }, sides: v => { cfg.sides = Math.max(3, Math.min(12, cfg.sides + +v)); keep(); bar(); }, erase: () => { erase = !erase; bar(); },
   tab: v => { tab = v; show('nav'); }, sec: i => { show(null); goTo(secs[i].pos); }, run: i => cl[i](), rec: async i => {
     const x = store.get('recent', [])[i]; if (!x || !await safe()) return;
@@ -1148,8 +1237,8 @@ const hand = {
 };
 document.addEventListener('mousedown', e => { if (typeNow && e.target.closest('#barwrap') && !e.target.closest('input,select')) e.preventDefault(); });
 /** Шрифт, жирность и курсив меняются и у текста, который сейчас набирают. */
-function style(o) { keep(); if (typeNow) { Object.assign(typeNow.a, o, { dirty: true }); typeNow.fit(); } bar(); }
-document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || !b.dataset.a) return; const [k, ...v] = b.dataset.a.split(':'); hand[k]?.(v.join(':')); });
+function style(o) { keep(); if (typeNow?.block) typeNow.set(o); else if (typeNow) { Object.assign(typeNow.a, o, { dirty: true }); typeNow.fit(); } bar(); }
+document.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || !b.dataset.a) return; const [k, ...v] = b.dataset.a.split(':'); if (typeNow?.block && !['color', 'bold', 'ital', 'toast'].includes(k)) await finish(); hand[k]?.(v.join(':')); });
 document.addEventListener('input', e => {
   const v = e.target.value;
   switch (e.target.id) {
@@ -1161,9 +1250,11 @@ document.addEventListener('input', e => {
     case 'auto': cfg.auto = e.target.checked; keep(); break;
     case 'keepw': act.keepw(e.target.checked); show('view'); break;
     case 'deskd': cfg.deskd = e.target.checked; keep(); chrome(); ruler(); break;
+    case 'glass': act.glass(e.target.checked); show('view'); break;
+    case 'clear': cfg.clear = +v; keep(); wallTint(); break;
     case 'rad': cfg.rad = +v; keep(); break;
-    case 'ff': cfg.font = v; keep(); if (typeNow) { Object.assign(typeNow.a, { font: v, dirty: true }); typeNow.fit(); } break;
-    case 'fs': cfg.size = +v; keep(); if (typeNow) { typeNow.a.size = +v; typeNow.a.dirty = true; typeNow.fit(); } break;
+    case 'ff': cfg.font = v; keep(); if (typeNow?.block) typeNow.set({ font: v }); else if (typeNow) { Object.assign(typeNow.a, { font: v, dirty: true }); typeNow.fit(); } break;
+    case 'fs': cfg.size = +v; keep(); if (typeNow?.block) typeNow.set({ size: +v }); else if (typeNow) { typeNow.a.size = +v; typeNow.a.dirty = true; typeNow.fit(); } break;
     case 'fq': clearTimeout(findT); findT = setTimeout(() => find(v), 180); break;
     case 'pn': { const n = parseInt(v); if (n >= 1 && n <= pages.length && tab === 'pages') $('#list').scrollTop = (n - 1) * 150 - 120; }
   }
@@ -1199,7 +1290,7 @@ if (TI) {
   document.addEventListener('dblclick', e => { if (caption(e)) { e.preventDefault(); win('max'); } }, true);
 }
 $('#tl').addEventListener('pointerdown', e => { if (!e.target.closest('.pill')) return; const x = e.clientX, y = e.clientY, mv = m => { if (Math.hypot(m.clientX - x, m.clientY - y) > 5) { off(); win('drag'); } }, off = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', off); }; addEventListener('pointermove', mv); addEventListener('pointerup', off); });
-async function quit() { finish(); if (await safe()) win('quit'); }
+async function quit() { await finish(); if (await safe()) win('quit'); }
 
 // Щипок и Ctrl с колесом над панелями не должны увеличивать сам интерфейс: масштаб меняется только у документа.
 addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
@@ -1242,7 +1333,8 @@ async function dropped(list, x = 0, y = 0) {
 window.__app = { open, api, wire, goTo: i => goTo(i), get state() { return { doc, pages, Z, cur, cfg, hits, places, secs, dirty: !!dirty(), active, jobs: jobs.length, flying: !!flying }; }, save, act };
 (async () => {
   chrome(); show(null);
-  if (TI) window.__TAURI__?.event.listen('app', ({ payload: p }) => { if (p.close) quit(); if (p.drop) dropped(p.drop, p.x, p.y); });
+  wallStart();
+  if (TI) window.__TAURI__?.event.listen('app', ({ payload: p }) => { if (p.moved) { wall.at = p.moved; wallMove(); } if (p.close) quit(); if (p.drop) dropped(p.drop, p.x, p.y); });
   win('ready'); // сразу: скрытое окно не рисует кадры, ждать их здесь нельзя
   const r = await win('startup').catch(() => null);
   if (r?.id) shown(r); else if (r?.error) broken(r.error, r.path);

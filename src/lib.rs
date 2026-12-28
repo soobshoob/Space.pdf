@@ -12,6 +12,7 @@ pub mod progress;
 pub mod shapes;
 pub mod sheet;
 pub mod text;
+pub mod wall;
 pub mod word;
 mod pdfium;
 
@@ -60,7 +61,8 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
             core()?.find(id, a["q"].as_str().unwrap_or(""), &list)
         }
         "outline" => core()?.outline(id),
-        "line" => core()?.line(id, index, a["x"].as_f64().unwrap_or(0.0), a["y"].as_f64().unwrap_or(0.0)),
+        "fit" => { let b = serde_json::from_value(a["b"].clone()).map_err(|e| e.to_string())?; core()?.fit(id, index, &b) }
+        "block" => core()?.block(id, index, a["x"].as_f64().unwrap_or(0.0), a["y"].as_f64().unwrap_or(0.0)),
         "pic" => core()?.pic(id, index, a["only"].as_i64().unwrap_or(-1) as i32),
         // Картинка, вставленная в программу, записывается в файл как есть.
         "write" => {
@@ -87,6 +89,7 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
             let _ = std::fs::remove_file(&tmp); progress::done(job); r.map(|_| Value::Null)
         }
         "progress" => Ok(progress::get(job)),
+        "wall" => wall::get(a["key"].as_str().unwrap_or("")),
         "cancel" => { progress::cancel(job); Ok(Value::Null) }
         "temp" => Ok(json!(std::env::temp_dir().join(format!("print-{}.pdf", std::process::id())).to_string_lossy())),
         _ => Err(format!("unknown command {cmd}")),
