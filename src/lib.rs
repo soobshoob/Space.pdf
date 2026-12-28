@@ -12,6 +12,8 @@ pub mod progress;
 pub mod shapes;
 pub mod sheet;
 pub mod text;
+pub mod prc;
+pub mod solid;
 pub mod wall;
 pub mod word;
 mod pdfium;
@@ -61,6 +63,7 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
             core()?.find(id, a["q"].as_str().unwrap_or(""), &list)
         }
         "outline" => core()?.outline(id),
+        "solids" => core()?.solids(id, index),
         "fit" => { let b = serde_json::from_value(a["b"].clone()).map_err(|e| e.to_string())?; core()?.fit(id, index, &b) }
         "block" => core()?.block(id, index, a["x"].as_f64().unwrap_or(0.0), a["y"].as_f64().unwrap_or(0.0)),
         "pic" => core()?.pic(id, index, a["only"].as_i64().unwrap_or(-1) as i32),
@@ -129,6 +132,11 @@ pub fn tile(query: &str) -> Result<Vec<u8>, String> {
         }
         String::from_utf8(out).map_err(|_| "text".to_string())
     };
+    // m3=описание: 3D-модель страницы; ядро тем временем свободно
+    if let Some(p) = query.strip_prefix("m3=") {
+        let q: Value = serde_json::from_str(&plain(p)?).map_err(|e| e.to_string())?;
+        return solid::load(q["path"].as_str().unwrap_or(""), q["password"].as_str().unwrap_or(""), q["i"].as_u64().unwrap_or(0) as usize, q["n"].as_u64().unwrap_or(0) as usize);
+    }
     // ed=описание: исправленная строка шрифтом документа
     if let Some(p) = query.strip_prefix("ed=") {
         let q: Value = serde_json::from_str(&plain(p)?).map_err(|e| e.to_string())?;

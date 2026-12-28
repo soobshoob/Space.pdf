@@ -1,6 +1,6 @@
 [package]
 name = "space-pdf"
-version = "0.11.0"
+version = "0.12.0"
 edition = "2021"
 default-run = "space-pdf"
 
@@ -42,13 +42,14 @@ quick-xml = "0.42"
 zip = { version = "4", default-features = false, features = ["deflate"] }
 flate2 = "1"
 ttf-parser = "0.25"
+lopdf = { version = "0.48", default-features = false }
 tauri = { version = "2", optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }
 open = { version = "5", optional = true }
 tiny_http = { version = "0.12", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_Registry"] }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true }

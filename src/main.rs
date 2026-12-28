@@ -54,12 +54,44 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
             if a["folder"].as_bool() == Some(true) { #[cfg(windows)] { use std::os::windows::process::CommandExt; std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.display())).spawn().map_err(|e| e.to_string())?; } return Ok(Value::Null) }
             open::that_detached(p).map(|_| Value::Null).map_err(|e| e.to_string())
         }
+        // Программа для PDF: Windows разрешает выбрать её только самому человеку, поэтому здесь готовится запись о программе и открывается нужная страница параметров.
+        "default" => {
+            #[cfg(windows)] { if a["ask"].as_bool() == Some(true) { deflt::offer()?; } return Ok(json!(deflt::is())); }
+            #[cfg(not(windows))] Ok(json!(false))
+        }
         "url" => {
             let u = text("url");
             if !["http://", "https://", "mailto:"].iter().any(|s| u.starts_with(s)) { return Err("url".into()); }
             open::that_detached(u).map(|_| Value::Null).map_err(|e| e.to_string())
         }
         _ => pdfcore::call(cmd, a),
+    }
+}
+
+#[cfg(windows)]
+mod deflt {
+    use windows::{core::{w, HSTRING, PCWSTR}, Win32::{System::{Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED}, Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ}}, UI::Shell::{ApplicationAssociationRegistration, IApplicationAssociationRegistration, SHChangeNotify, AL_EFFECTIVE, AT_FILEEXTENSION, SHCNE_ASSOCCHANGED, SHCNF_IDLIST}}};
+    /// Те же записи, что делает установщик. Нужны копии без установки и после переноса папки.
+    pub fn offer() -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?; let run = format!("\"{}\" \"%1\"", exe.display());
+        for (key, name, value) in [
+            ("Software\\Classes\\PDFEditorApp.pdf", "", "PDF"), ("Software\\Classes\\PDFEditorApp.pdf\\shell\\open\\command", "", run.as_str()), ("Software\\Classes\\.pdf\\OpenWithProgids", "PDFEditorApp.pdf", ""),
+            ("Software\\PDFEditorApp\\Capabilities", "ApplicationName", "Space.pdf"), ("Software\\PDFEditorApp\\Capabilities", "ApplicationDescription", "Space.pdf"), ("Software\\PDFEditorApp\\Capabilities\\FileAssociations", ".pdf", "PDFEditorApp.pdf"),
+            ("Software\\RegisteredApplications", "PDFEditorApp", "Software\\PDFEditorApp\\Capabilities"),
+        ] {
+            let v: Vec<u16> = value.encode_utf16().chain([0]).collect();
+            unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name), REG_SZ.0, Some(v.as_ptr() as _), (v.len() * 2) as u32) }.ok().map_err(|e| e.to_string())?;
+        }
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) }
+        // Windows 11 открывает сразу страницу Space.pdf, Windows 10 общий список программ по умолчанию.
+        open::that_detached("ms-settings:defaultapps?registeredAppUser=PDFEditorApp").map_err(|e| e.to_string())
+    }
+    pub fn is() -> bool {
+        std::thread::spawn(|| unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let r = (|| { let q: IApplicationAssociationRegistration = CoCreateInstance(&ApplicationAssociationRegistration, None, CLSCTX_ALL).ok()?; let p = q.QueryCurrentDefault(w!(".pdf"), AT_FILEEXTENSION, AL_EFFECTIVE).ok()?; let s = PCWSTR(p.0).to_string().ok(); CoTaskMemFree(Some(p.0 as _)); s })();
+            CoUninitialize(); r.as_deref() == Some("PDFEditorApp.pdf")
+        }).join().unwrap_or(false)
     }
 }
 
@@ -90,7 +122,7 @@ fn main() {
                 // Запрос обязан получить ответ, даже если ядро упало на странице: иначе очередь плиток в окне встанет навсегда.
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pdfcore::tile(req.uri().query().unwrap_or("")))).unwrap_or_else(|_| Err("panic".into()));
                 let (code, body) = match r { Ok(b) => (200, b), Err(e) => (404, e.into_bytes()) };
-                responder.respond(http::Response::builder().status(code).header("Content-Type", "image/bmp").header("Cache-Control", "no-store").header("Access-Control-Allow-Origin", "*").body(body).unwrap());
+                responder.respond(http::Response::builder().status(code).header("Content-Type", if req.uri().query().is_some_and(|q| q.starts_with("m3=")) { "application/octet-stream" } else { "image/bmp" }).header("Cache-Control", "no-store").header("Access-Control-Allow-Origin", "*").body(body).unwrap());
             });
         })
         .invoke_handler(tauri::generate_handler![call])

@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.11';
+const VERSION = '0.12';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -27,7 +27,7 @@ let pages = [], saved = pages, undo = [], redo = [];
 let Z = 1, tool = 'select', erase = false, zen = false, hidden = false, panel = null, tab = 'pages';
 let outline = [], secs = [], cur = 0, places = [], ahead = [];
 let sel = null, picked = null, noteOpen = null, hits = { q: '', list: [], at: -1, busy: false };
-const links = new Map(), texts = new Map(), pics = new Map();
+const solids = new Map(), links = new Map(), texts = new Map(), pics = new Map();
 /** Выделенная страница (свечение по контуру; menu — открыта панелька), выделенная картинка документа, вырезанная страница. */
 let pgSel = null, pic = null, clip = null, imgClip = null;
 let uid = 0;
@@ -35,6 +35,7 @@ const scroll = $('#scroll'), sizer = $('#sizer');
 const MARK = ['#ffe14d', '#8ff0c0', '#ffb3c7', '#a9d4ff'], PEN = ['#ff5b35', '#2c62e8', '#17181a', '#12936f'], WID = [1, 2, 4];
 
 const D = {
+  cube: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12v9M12 12L4 7.500', ruler: 'M3.500 15.500l12-12 5 5-12 12zM7.500 11.500l2 2M10 9l2.800 2.800M12.500 6.500l2 2', cut3: 'M4 7.500L12 3l8 4.500v9L12 21l-8-4.500zM4 16.500L20 7.500', flip: 'M12 3v18M9 7l-5 5 5 5zM15 7l5 5-5 5z',
   fitw: 'M3 12h18M6 8.500L2.500 12 6 15.500M18 8.500l3.500 3.500-3.500 3.500', fitp: 'M6 3h12v18H6zM12 7v10M9.500 9.300L12 6.800l2.500 2.500M9.500 14.700l2.500 2.500 2.500-2.500',
   unfull: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
   github: 'M9 19c-4.500 1.400-4.500-2.500-6-3m12 5v-3.500c0-1 .1-1.400-.5-2 2.800-.3 5.500-1.400 5.500-6a4.600 4.600 0 0 0-1.300-3.200 4.200 4.200 0 0 0-.1-3.200s-1.100-.3-3.500 1.300a12.300 12.300 0 0 0-6.200 0C6.500 2.800 5.400 3.100 5.400 3.100a4.200 4.200 0 0 0-.1 3.200A4.600 4.600 0 0 0 4 9.500c0 4.600 2.700 5.700 5.500 6-.6.6-.6 1.200-.5 2V21',
@@ -88,7 +89,9 @@ function ready(path) {
 }
 /** Вид файла по его имени. Word, Excel и презентации только показываются. */
 const kindName = n => /\.(docx|docm|doc|dotx|rtf|odt)$/i.test(n) ? 'word' : /\.(xlsx|xlsm|xltx|xls|xlsb|ods|csv|tsv)$/i.test(n) ? 'sheet' : /\.(pptx|pptm|ppsx|ppt|pps|odp)$/i.test(n) ? 'slides' : 'pdf';
-const TAG = { pdf: 'PDF', word: 'DOC', sheet: 'XLS', slides: 'PPT' };
+/** PDF с 3D-моделью стоит на полке диском в прозрачной коробке. */
+const kindDoc = d => d.m3 ? 'solid' : kindName(d.name);
+const TAG = { solid: '3D', pdf: 'PDF', word: 'DOC', sheet: 'XLS', slides: 'PPT' };
 const fail = e => { console.error(e); say(t.errs[e] || t.err + ': ' + e); };
 
 /* ---------- геометрия: пункты PDF, начало слева сверху ---------- */
@@ -184,6 +187,7 @@ async function learn(p) {
   try {
     const r = await api('page', { id, index: p.index });
     links.set(p.uid, r.links); pics.set(p.uid, r.pics || []);
+    if (r.solids?.length) { solids.set(id + ':' + p.index, r.solids); if (doc && !doc.m3) { doc.m3 = true; recent(); chrome(); if (p.index === 0 && pages[0]?.uid === p.uid && !doc.m3seen) openSolid(p.uid, 0); } }
     if (!p.seen && p.doc === id) {
       const a = (r.annots || []).map(a => ({ ...a, id: ++uid })); let q = p;
       let w = p.w, h = p.h; for (let k = 0; k < p.rot; k++) { a.forEach((x, j) => a[j] = map(x, turn(h), 1)); [w, h] = [h, w]; }
@@ -229,6 +233,35 @@ function pump() {
 }
 const repaint = () => { for (const n of nodes.values()) paint(n); };
 
+/* ---------- 3D-модель ---------- */
+let S3 = null, defWait = false;
+addEventListener('focus', async () => { if (defWait && await win('default', {}).catch(() => false)) { defWait = false; say(t.defOk); } });
+const num = v => v.toLocaleString(cfg.lang === 'uk' ? 'uk-UA' : 'en-US', { maximumFractionDigits: v < 10 ? 3 : 2, useGrouping: false });
+async function openSolid(u, i) {
+  const p = pages.find(p => p.uid === +u); if (!p || !doc) return; await finish(); closeSolid(); show(null); doc.m3seen = true;
+  const d = doc, H = $('#solid'); H.hidden = false; H.innerHTML = `<div class="v3"></div><div class="wait3">${t.m3.load}</div>`; B.classList.add('solid3'); S3 = { d, on: null, cut: null, tool: false, v: null };
+  try {
+    const r = await fetch(TILE + '?m3=' + encodeURIComponent(JSON.stringify({ path: d.path, password: d.password || '', i: p.index, n: +i }))); if (!r.ok) throw await r.text(); const b = await r.arrayBuffer(); if (S3?.d !== d || doc !== d || S3.v) return;
+    S3.v = new Solid(H.querySelector('.v3'), { onview: k => { if (S3) { S3.on = k; solidBar(); } }, onmeasure: (el, l, v) => { el.innerHTML = `<b>${num(l)} ${t.m3.mm}</b><span>${['X', 'Y', 'Z'].map((n, i) => `${n} ${num(v[i])}`).join('&emsp;')}</span>`; } });
+    S3.v.load(b); H.querySelector('.wait3').remove(); H.insertAdjacentHTML('beforeend', '<div class="d3"></div>'); solidBar(); S3.v.cv.focus({ preventScroll: true }); if (S3.v.m.lost || S3.v.m.warn.includes('prc parts')) say(t.m3.part);
+  } catch (e) { console.error(e); if (S3?.d !== d) return; closeSolid(); say(t.m3.errs[e === 'webgl' ? e : String(e)] || t.m3.errs.other); }
+}
+function closeSolid() { if (!S3) return; S3.v?.close(); S3 = null; const H = $('#solid'); H.hidden = true; H.innerHTML = ''; B.classList.remove('solid3'); }
+function solidBar() {
+  const d = $('#solid .d3'), s = S3, c = s?.cut; if (!d) return; const m = t.m3;
+  d.innerHTML = (c ? `<div class="g thick c3"><span class="ax" role="group" aria-label="${m.axis}">${['X', 'Y', 'Z'].map((n, i) => `<button data-a="s3axis:${i}" aria-pressed="${c.axis === i}" class="pill ${c.axis === i ? 'solid' : 'quiet'}">${n}</button>`).join('')}</span><input type="range" id="s3pos" min="0" max="1000" value="${Math.round(c.pos * 1000)}" aria-label="${m.where}"><output id="s3at"></output>${tb('s3flip', D.flip, m.flip)}</div>` : s.tool ? `<div class="g thick c3 tip3">${m.hint}</div>` : '')
+    + `<div class="g bar"><span class="vw3">${['front', 'top', 'left', 'iso'].map((k, i) => `<button class="pill ${s.on === k ? 'solid' : 'quiet'}" data-a="s3view:${k}" aria-pressed="${s.on === k}" title="${m[k]}, ${i + 1}">${m[k]}</button>`).join('')}</span><i class="sep"></i>${tb('s3fit', D.fitp, m.fit + ', F')}${tb('s3rule', D.ruler, m.ruler + ', L', s.tool ? 'on' : '')}${tb('s3cut', D.cut3, m.cut + ', C', c ? 'on' : '')}<i class="sep"></i><button class="pill quiet pg3" data-a="s3close">${ic(D.back)}${m.page}</button></div>`; solidAt();
+}
+/** Положение плоскости в миллиметрах модели. */
+const solidAt = () => { const o = $('#s3at'), c = S3?.cut; if (o && c) { const { lo, hi, unit } = S3.v.m; o.textContent = num((lo[c.axis] + (hi[c.axis] - lo[c.axis]) * c.pos) * unit) + ' ' + t.m3.mm; } };
+const solidCut = c => { S3.cut = c; S3.v.section(c); };
+/** Первый срез идёт поперёк взгляда и убирает ближнюю половину: разрез виден сразу. */
+const solidAxis = a => { const v = S3.v, q = v.q, z = [2 * (q[0] * q[2] - q[1] * q[3]), 2 * (q[1] * q[2] + q[0] * q[3]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])]; a ??= z.map(Math.abs).indexOf(Math.max(...z.map(Math.abs))); solidCut({ axis: a, pos: .5, flip: z[a] < 0 }); };
+const solidKey = e => {
+  if (!S3 || panel) return false; const k = { Digit1: 'front', Digit2: 'top', Digit3: 'left', Digit4: 'iso' }[e.code]; if (e.key === 'Escape') { if (S3.tool) hand.s3rule(); else if (S3.cut) hand.s3cut(); else closeSolid(); return true; }
+  if (!S3.v || e.ctrlKey || e.metaKey || e.altKey) return false; if (k) hand['s3view'](k); else if (e.code === 'KeyF') hand.s3fit(); else if (e.code === 'KeyL') hand.s3rule(); else if (e.code === 'KeyC') hand.s3cut(); else return false; return true;
+};
+
 /* ---------- стеклянный фон ---------- */
 // Стекло здесь — обои рабочего стола, размытые ядром, с яркостью и тоном по рецепту Space.desk. Картинка неподвижна относительно экрана: окно едет по ней, как стекло.
 const wall = { mons: null, key: '', at: [0, 0], el: $('#wall'), sig: '' };
@@ -253,7 +286,7 @@ async function wallLoad() {
   const first = !wall.mons; wall.mons = r.mons; wall.key = r.key; store.set('wall', r); await wallShow().catch(console.error); if (first) { chrome(); ruler(); }
 }
 function wallStart() {
-  const w = store.get('wall', null); if (w?.mons) { wall.mons = w.mons; wall.key = w.key; wallShow().catch(console.error); }
+  const w = store.get('wall', null); if (w?.mons) { wall.mons = w.mons; wall.key = w.key; chrome(); ruler(); wallShow().catch(console.error); }
   win('place').then(p => { if (p) { wall.at = p; wallMove(); } }).catch(() => {}); setTimeout(wallLoad, 60);
   addEventListener('focus', wallLoad); addEventListener('resize', wallMove);
 }
@@ -332,7 +365,7 @@ function paint(n) {
   n.ov.innerHTML = s; n.el.classList.toggle('sel', pgSel?.u === n.p.uid);
   const pc = (x, y) => `left:${x / w * 100}%;top:${y / h * 100}%`;
   if (!n.nt.contains(document.activeElement) || document.activeElement === B) {
-    n.nt.innerHTML = A.filter(a => a.k === 'note').map(a => `<button class="dot" data-note="${a.id}" style="${pc(a.x, a.y)};transform:scale(${Math.min(1, Math.max(.35, ppt() * .8)).toFixed(2)})" aria-label="${esc(t.tools.note)}" title="${esc(a.text)}">${ic('M6 9h12M6 14h8')}</button>` + (noteOpen === a.id ? `<div class="card g thick" style="${pc(a.x, a.y)};${a.x > w * .6 ? 'transform:translateX(-100%)' : ''}"><textarea rows="3" data-nt="${a.id}" placeholder="${esc(t.notePh)}">${esc(a.text)}</textarea><div style="display:flex;justify-content:space-between"><button data-nd="${a.id}" style="color:var(--soft);height:36px">${t.del}</button><button class="quiet" data-nk="1" style="height:36px;border-radius:18px;padding:0 14px">${t.done}</button></div></div>` : '')).join('')
+    n.nt.innerHTML = (solids.get(n.p.doc + ':' + n.p.index) || []).map((r, i) => `<button class="btn solid m3b" data-a="solid:${n.p.uid}:${i}" style="${n.p.rot ? 'left:50%;top:50%' : pc((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)}">${ic(D.cube)}${t.m3.open}</button>`).join('') + A.filter(a => a.k === 'note').map(a => `<button class="dot" data-note="${a.id}" style="${pc(a.x, a.y)};transform:scale(${Math.min(1, Math.max(.35, ppt() * .8)).toFixed(2)})" aria-label="${esc(t.tools.note)}" title="${esc(a.text)}">${ic('M6 9h12M6 14h8')}</button>` + (noteOpen === a.id ? `<div class="card g thick" style="${pc(a.x, a.y)};${a.x > w * .6 ? 'transform:translateX(-100%)' : ''}"><textarea rows="3" data-nt="${a.id}" placeholder="${esc(t.notePh)}">${esc(a.text)}</textarea><div style="display:flex;justify-content:space-between"><button data-nd="${a.id}" style="color:var(--soft);height:36px">${t.del}</button><button class="quiet" data-nk="1" style="height:36px;border-radius:18px;padding:0 14px">${t.done}</button></div></div>` : '')).join('')
       + (pgSel?.menu && pgSel.u === n.p.uid ? pagePop(n, pc) : '') + (pk ? picPop(pk, pc, doc.view ? ['copy', 'pic'] : ['lift', 'rot', 'copy', 'cut', 'pic']) : '') + (g && g.k === 'img' ? picPop(bounds(g), pc, ['rot', 'copy', 'cut', 'pic', 'del']) : '')
       + (g && g.k !== 'img' ? `<button class="g thick t trash" data-del="1" style="${pc(bounds(g)[2], bounds(g)[1])}" aria-label="${t.del}" title="${t.del}">${ic(D.trash)}</button>` : '');
   }
@@ -543,7 +576,7 @@ function marksOf() {
 /* ---------- панели ---------- */
 function chrome() {
   rst = null;
-  B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', glassOn() && 'glass', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
+  B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', glassOn() && 'glass', S3 && 'solid3', doc?.m3 && 'm3', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
   document.documentElement.lang = cfg.lang;
   $('#tl').innerHTML = doc ? `<button class="g pill" data-a="lib" title="${esc(t.lib)}"><span>${esc(doc.name)}</span>${dirty() ? '<i></i>' : ''}</button><nav class="menu">${menus()}</nav>` : '';
   $('#tr').innerHTML = (doc ? `<button class="g t" data-a="view" aria-label="${t.view}" title="${t.view}" style="margin-right:8px">${ic(D.view)}</button>` : '') + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
@@ -617,18 +650,18 @@ const TONE = ['#a33b3b', '#6b5fa8', '#5d6875', '#8f4668', '#a08a3e', '#3d4148'];
 /** Вид файла узнаётся по папке: PDF стоит в регистраторах (толщина по числу страниц), Word в картонной папке на резинке,
     Excel в книге учёта с тканевым переплётом, презентация в прозрачной обложке на пружине.
     Класс, ширина, высота и глубина в условных единицах сцены. */
-const kindOf = d => { const k = kindName(d.name); return k === 'word' ? ['word', d.n > 60 ? 38 : 28, 182, 154] : k === 'sheet' ? ['sheet', 32, 166, 142] : k === 'slides' ? ['slides', 28, 140, 176] : d.n > 150 ? ['thick', 58, 190, 168] : d.n > 20 ? ['thin', 39, 190, 168] : ['slim', 29, 190, 168]; };
+const kindOf = d => { const k = kindDoc(d); return k === 'solid' ? ['cd', 26, 134, 126] : k === 'word' ? ['word', d.n > 60 ? 38 : 28, 182, 154] : k === 'sheet' ? ['sheet', 32, 166, 142] : k === 'slides' ? ['slides', 28, 140, 176] : d.n > 150 ? ['thick', 58, 190, 168] : d.n > 20 ? ['thin', 39, 190, 168] : ['slim', 29, 190, 168]; };
 let libQ = '';
 /** Папки диска с их документами: отобранные поиском и в выбранном порядке. Искать можно по имени, папке и виду файла. */
 function libSets() {
-  const words = libQ.toLowerCase().split(/\s+/).filter(Boolean), m = new Map(), by = (x, y) => x.localeCompare(y, cfg.lang, { numeric: true, sensitivity: 'base' }), O = { pdf: 0, word: 1, sheet: 2, slides: 3 };
+  const words = libQ.toLowerCase().split(/\s+/).filter(Boolean), m = new Map(), by = (x, y) => x.localeCompare(y, cfg.lang, { numeric: true, sensitivity: 'base' }), O = { pdf: 0, solid: 1, word: 2, sheet: 3, slides: 4 };
   store.get('recent', []).forEach((x, i) => {
-    const dir = x.path.replace(/[\\/][^\\/]*$/, ''), k = kindName(x.name), hay = (x.name + ' ' + (dir.split(/[\\/]/).pop() || dir) + ' ' + TAG[k] + ' ' + { pdf: '', word: 'word', sheet: 'excel', slides: 'powerpoint' }[k]).toLowerCase();
+    const dir = x.path.replace(/[\\/][^\\/]*$/, ''), k = kindDoc(x), hay = (x.name + ' ' + (dir.split(/[\\/]/).pop() || dir) + ' ' + TAG[k] + ' ' + { pdf: '', solid: 'model модель cd диск', word: 'word', sheet: 'excel', slides: 'powerpoint' }[k]).toLowerCase();
     if (!words.every(w => hay.includes(w))) return; if (!m.has(dir)) m.set(dir, []); m.get(dir).push({ ...x, i });
   });
   const S = [...m].map(([dir, docs]) => ({ dir, name: dir.split(/[\\/]/).pop() || dir, docs }));
   if (cfg.sort === 'name') { S.sort((x, y) => by(x.name, y.name)); S.forEach(s => s.docs.sort((x, y) => by(x.name, y.name))); }
-  if (cfg.sort === 'kind') S.forEach(s => s.docs.sort((x, y) => O[kindName(x.name)] - O[kindName(y.name)] || by(x.name, y.name)));
+  if (cfg.sort === 'kind') S.forEach(s => s.docs.sort((x, y) => O[kindDoc(x)] - O[kindDoc(y)] || by(x.name, y.name)));
   return S;
 }
 function libHtml(isHome) {
@@ -652,8 +685,8 @@ function libBody() {
     for (const s of S) { let row = null, used = 1e9; for (const d of s.docs) { const k = kindOf(d); if (used + k[1] + 3 > W) { rows.push(row = { name: used === 1e9 ? s.name : '', dir: s.dir, docs: [] }); used = 0; } row.docs.push([d, k, used]); used += k[1] + 3; } }
     if (!S.length) rows.push({ name: t.libEmpty, docs: [] });
     let hsh = 0; const tone = s => { hsh = 0; for (const c of s) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0; return TONE[hsh % 6]; };
-    body = `<div class="rack" style="zoom:${sc.toFixed(3)};width:${RW}px;--s:${sc.toFixed(3)}">${rows.map(r => `<div class="shelf"><i class="board">${r.docs.map(([, k, x]) => `<i class="sd" style="left:${x}px;width:${k[1] + 30}px;--w:${k[1] + 6}px"></i>`).join('')}</i><div class="bds">${r.docs.map(([d, k, x]) => `<button class="bd k-${k[0]} ${x + k[1] / 2 < W / 2 ? 'lf' : 'rt'}" data-a="rec:${d.i}" style="--c:${tone(d.name)};--w:${k[1]}px;--h:${k[2]}px;--d:${k[3]}px" aria-label="${esc(d.name)}"><i class="f in"${d.cover ? ` style="background-image:url(${esc(d.cover)})"` : ''}></i><i class="f sl"></i><i class="f sr"></i><i class="f tp"></i><i class="f sp"><span class="lb"><b>${TAG[kindName(d.name)]}</b><span>${esc(brief(d.name))}</span></span><i class="ring"></i></i><span class="nm"><b>${esc(d.name)}</b>${meta(d)}</span></button>`).join('')}</div><div class="beam" title="${esc(r.dir || '')}">${r.name ? `<b>${esc(r.name)}</b>` : ''}</div></div>`).join('')}</div>`;
-  } else body = S.map(s => `<h2 title="${esc(s.dir)}">${esc(s.name)}</h2><div class="docs v-${v}">${s.docs.map((d, k) => `<button data-a="rec:${d.i}" style="--i:${k}" title="${esc(d.path)}">${`<i class="tag ${kindName(d.name)}">${TAG[kindName(d.name)]}</i>`}${v === 'list' ? '' : d.cover ? `<img alt="" src="${esc(d.cover)}">` : `<span class="nocover">${ic(D.file)}</span>`}<b>${esc(d.name)}</b><small>${meta(d)}</small></button>`).join('')}</div>`).join('');
+    body = `<div class="rack" style="zoom:${sc.toFixed(3)};width:${RW}px;--s:${sc.toFixed(3)}">${rows.map(r => `<div class="shelf"><i class="board">${r.docs.map(([, k, x]) => `<i class="sd" style="left:${x}px;width:${k[1] + 30}px;--w:${k[1] + 6}px"></i>`).join('')}</i><div class="bds">${r.docs.map(([d, k, x]) => `<button class="bd k-${k[0]} ${x + k[1] / 2 < W / 2 ? 'lf' : 'rt'}" data-a="rec:${d.i}" style="--c:${tone(d.name)};--w:${k[1]}px;--h:${k[2]}px;--d:${k[3]}px" aria-label="${esc(d.name)}"><i class="f in"${d.cover ? ` style="background-image:url(${esc(d.cover)})"` : ''}></i><i class="f sl"></i><i class="f sr"></i><i class="f tp"></i><i class="f sp"><span class="lb"><b>${TAG[kindDoc(d)]}</b><span>${esc(brief(d.name))}</span></span><i class="ring"></i></i><span class="nm"><b>${esc(d.name)}</b>${meta(d)}</span></button>`).join('')}</div><div class="beam" title="${esc(r.dir || '')}">${r.name ? `<b>${esc(r.name)}</b>` : ''}</div></div>`).join('')}</div>`;
+  } else body = S.map(s => `<h2 title="${esc(s.dir)}">${esc(s.name)}</h2><div class="docs v-${v}">${s.docs.map((d, k) => `<button data-a="rec:${d.i}" style="--i:${k}" title="${esc(d.path)}">${`<i class="tag ${kindDoc(d)}">${TAG[kindDoc(d)]}</i>`}${v === 'list' ? '' : d.cover ? `<img alt="" src="${esc(d.cover)}">` : `<span class="nocover">${ic(D.file)}</span>`}<b>${esc(d.name)}</b><small>${meta(d)}</small></button>`).join('')}</div>`).join('');
   return body;
 }
 function cover() {
@@ -695,14 +728,14 @@ const COMMANDS = [
   ['edit', [['undo', D.undo, 'Ctrl Z'], ['redo', D.redo, 'Ctrl Y'], ['text', D.text, '', 'add text додати текст шрифт font'], ['marker', D.mark, '', 'highlight виділити'], ['pen', D.pen, '', 'shapes'], ['note', D.note], ['sign', D.sign, '', 'підпис'], ['eraser', D.erase], ['picture', D.img, '', 'image photo картинка ілюстрація']]],
   ['pages', [['order', D.pages, '', 'reorder thumbnails'], ['merge', D.merge, '', 'об’єднати merge'], ['extract', D.out, '', 'split розділити'], ['delete', D.trash], ['rotate', D.rot], ['insert', D.plus]]],
   ['nav', [['goto', D.goto, 'Ctrl G', 'go to goto до на'], ['find', D.find, 'Ctrl F', 'search пошук'], ['contents', D.list, '', 'outline закладки'], ['back', D.back, 'Alt ←'], ['fwd', D.fwd, 'Alt →'], ['first', D.up, 'Ctrl Home'], ['last', D.down, 'Ctrl End']]],
-  ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.fitp, 'Ctrl 9'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ']]],
-  ['about', [['about', D.info], ['cmd', D.find, 'Ctrl Shift P']]]
+  ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.fitp, 'Ctrl 9'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['solid', D.cube, '', '3d модель model'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ']]],
+  ['about', [['about', D.info], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
 /** Чего нет у файла, который открыт только для просмотра. */
 const EDITS = new Set(['save', 'undo', 'redo', 'text', 'marker', 'pen', 'note', 'sign', 'eraser', 'picture', 'order', 'merge', 'delete', 'rotate', 'insert']);
 /** Точный вид есть только у файлов, которые программа рисует сама: остальные и так готовит Office. */
 const OWN = /\.(docx|docm|dotx|pptx|pptm|ppsx)$/i;
-const can = k => k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
+const can = k => k === 'solid' ? !!doc?.m3 : k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
 const NEXT = { bottom: 'left', left: 'top', top: 'right', right: 'bottom' };
 /** Название команды говорит, что случится сейчас, а не как она называется вообще. */
 const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'exact' && doc && !doc.own ? t.c.quick : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'glass' ? (cfg.glass ? t.c.glassOff : t.c.glass) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
@@ -717,7 +750,7 @@ function cmdList() {
   if (go) { const n = +(go[1] || go[2] || 0); if (n >= 1 && n <= pages.length) add(t.goG, D.goto, t.goPage + n, 'Enter', () => { show(null); goTo(n - 1); }); else add(t.goG, D.goto, n ? t.goNo + pages.length : t.goHint + pages.length, '', () => {}); }
   for (const k in VERB) { const m = doc && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
   for (const [g, items] of COMMANDS) for (const [k, d, hint = '', x = ''] of items) {
-    if (!doc && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about'].includes(k)) continue; if (!can(k)) continue;
+    if (!doc && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about', 'default'].includes(k)) continue; if (!can(k)) continue;
     if (!q || [T.uk.c[k], T.en.c[k], T.uk.g[g], T.en.g[g], x].join(' ').toLowerCase().includes(q)) add(t.g[g], d, label(k), hint || tick(k), () => { show(null); act[k](); });
   }
   // Слово, которого нет среди команд, скорее всего ищут в самом документе.
@@ -752,7 +785,9 @@ const act = {
   keepw(v) { cfg.keepw = v == null ? !cfg.keepw : v; if (cfg.keepw && cfg.paper !== 'night') cfg.paper = 'night'; keep(); chrome(); repaint(); draw(); },
   lib: () => show('lib'), cmd: () => show('cmd'),
   github: () => win('url', { url: 'https://github.com/soobshoob' }).catch(fail),
-  about: () => show('box', `${LOGO}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}</dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.github)}github.com/soobshoob</button></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl"><button class="btn solid" data-a="shut">${t.done}</button></div>`),
+  solid() { const i = pages.findIndex(p => solids.has(p.doc + ':' + p.index)); if (i >= 0) openSolid(pages[solids.has(pages[cur]?.doc + ':' + pages[cur]?.index) ? cur : i].uid, 0); },
+  async default() { if (await win('default', {}).catch(() => false)) return say(t.defOk); say(t.defT); defWait = true; win('default', { ask: true }).catch(fail); },
+  about: () => show('box', `${LOGO}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}</dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.github)}github.com/soobshoob</button></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl"><button class="btn quiet" data-a="do:default">${t.def}</button><button class="btn solid" data-a="shut">${t.done}</button></div>`),
   async picture() {
     if (TI) { const l = await win('pick', { kind: 'image' }); if (l?.[0]) addImage(TILE + '?img=' + encodeURIComponent(l[0]), null, /\.jpe?g$/i.test(l[0])); return; }
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addImage(URL.createObjectURL(i.files[0]), null, i.files[0].type === 'image/jpeg'); i.click();
@@ -798,7 +833,7 @@ function shown(r, password) {
   // Документ открывается так, как его оставили: страница, масштаб и раскладка.
   const rec = store.get('recent', []).find(x => x.path === r.path), i = rec ? Math.min(rec.page, pages.length - 1) : 0, v = rec?.view;
   if (v) { cfg.arr = v.arr || 'col'; cfg.per = v.per || cfg.per; cfg.split = !!v.split; keep(); }
-  doc.cover = rec?.cover; lay(); chrome(); show(null); first(i);
+  doc.cover = rec?.cover; closeSolid(); lay(); chrome(); show(null); first(i);
   if (v?.z) { calm = -1; setCam({ x: cam().x, y: L.y[i] + (vh / 2 - 72) / ppt(v.z), z: v.z }); }
   setTimeout(cover, 700);
   win('title', { text: r.name + ' — Space.pdf' }); scroll.focus(); recent();
@@ -812,7 +847,7 @@ function first(i) {
 }
 for (const k of ['pointerdown', 'wheel', 'keydown']) addEventListener(k, () => { calm = -1; }, { capture: true, passive: true });
 let recT;
-const recent = () => { clearTimeout(recT); recT = setTimeout(() => { if (doc) store.set('recent', [{ path: doc.path, name: doc.name, page: cur, n: pages.length, cover: doc.cover, view: { z: Z, arr: cfg.arr, per: cfg.per, split: cfg.split } }, ...store.get('recent', []).filter(x => x.path !== doc.path)].slice(0, 300).map((x, i) => i < 100 ? x : { ...x, cover: null })); /* обложки только у сотни последних: место в хранилище ограничено */ }, 400); };
+const recent = () => { clearTimeout(recT); recT = setTimeout(() => { if (doc) store.set('recent', [{ path: doc.path, name: doc.name, page: cur, n: pages.length, cover: doc.cover, m3: doc.m3 || undefined, view: { z: Z, arr: cfg.arr, per: cfg.per, split: cfg.split } }, ...store.get('recent', []).filter(x => x.path !== doc.path)].slice(0, 300).map((x, i) => i < 100 ? x : { ...x, cover: null })); /* обложки только у сотни последних: место в хранилище ограничено */ }, 400); };
 const forget = p => store.set('recent', store.get('recent', []).filter(x => x.path !== p));
 const plain = l => l.length === doc.count && l.every((p, i) => p.doc === doc.id && p.index === i && !p.rot);
 async function save(as) {
@@ -1219,6 +1254,8 @@ const hand = {
   cmd: () => show('cmd'), view: () => show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
   min: () => win('min'), max: () => win('max'), quit, tool: setTool, shape: v => { cfg.shape = +v; erase = false; keep(); bar(); }, color: c => { if (tool === 'marker') cfg.ink = c; else cfg.pen = c; erase = false; keep(); bar(); if (typeNow?.block) typeNow.set({ c }); else if (typeNow) { typeNow.a.c = c; typeNow.a.dirty = true; typeNow.fit(); } },
   dash: v => { cfg.dash = !!+v; keep(); bar(); }, width: v => { cfg.w = +v; keep(); bar(); }, sides: v => { cfg.sides = Math.max(3, Math.min(12, cfg.sides + +v)); keep(); bar(); }, erase: () => { erase = !erase; bar(); },
+  solid: v => { const [u, i] = v.split(':'); openSolid(u, i); }, s3close: closeSolid, s3view: k => S3.v.view(k), s3fit: () => S3.v.fit(),
+  s3rule() { S3.tool = !S3.tool; S3.v.measure(S3.tool); solidBar(); }, s3cut() { if (S3.cut) solidCut(null); else solidAxis(); solidBar(); }, s3axis: a => { solidAxis(+a); solidBar(); }, s3flip: () => { solidCut({ ...S3.cut, flip: !S3.cut.flip }); },
   tab: v => { tab = v; show('nav'); }, sec: i => { show(null); goTo(secs[i].pos); }, run: i => cl[i](), rec: async i => {
     const x = store.get('recent', [])[i]; if (!x || !await safe()) return;
     // Регистратор выезжает с полки, и сразу открывается документ.
@@ -1252,6 +1289,7 @@ document.addEventListener('input', e => {
     case 'deskd': cfg.deskd = e.target.checked; keep(); chrome(); ruler(); break;
     case 'glass': act.glass(e.target.checked); show('view'); break;
     case 'clear': cfg.clear = +v; keep(); wallTint(); break;
+    case 's3pos': solidCut({ ...S3.cut, pos: v / 1000 }); solidAt(); break;
     case 'rad': cfg.rad = +v; keep(); break;
     case 'ff': cfg.font = v; keep(); if (typeNow?.block) typeNow.set({ font: v }); else if (typeNow) { Object.assign(typeNow.a, { font: v, dirty: true }); typeNow.fit(); } break;
     case 'fs': cfg.size = +v; keep(); if (typeNow?.block) typeNow.set({ size: +v }); else if (typeNow) { typeNow.a.size = +v; typeNow.a.dirty = true; typeNow.fit(); } break;
@@ -1307,11 +1345,12 @@ addEventListener('keydown', e => {
   if (f.id === 'pn' && e.key === 'Enter') return run(() => { const n = parseInt(f.value); if (n >= 1 && n <= pages.length) { show(null); goTo(n - 1); } else say(t.goNo + pages.length); });
   if (f.id === 'pw' && e.key === 'Enter') return run(hand.pw);
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && doc && !typeNow && !panel) { const k = e.key.toLowerCase(), has = pic || picked && pages.find(p => p.uid === picked.u)?.annots.find(a => a.id === picked.id)?.k === 'img'; if (k === 'v' && imgClip) return run(pasteImg); if (has && (k === 'c' || k === 'x')) return run(() => picDo(k === 'c' ? 'copy' : 'cut')); }
+  if (S3 && !field && solidKey(e)) return e.preventDefault();
   if (e.key === 'Escape') return run(() => { if (panel) hand.shut(); else if (noteOpen) { document.activeElement.blur(); noteOpen = null; repaint(); } else if (erase) { erase = false; bar(); } else if (zen) act.zen(); else { sel = picked = pgSel = pic = null; tool = 'select'; hidden = false; chrome(); repaint(); } });
   if (e.key === 'F11') return run(act.zen);
   if (m && (e.code === 'KeyK' || e.shiftKey && e.code === 'KeyP')) return run(() => show(panel === 'cmd' ? null : 'cmd'));
   if (m && e.code === 'KeyO') return run(act.open);
-  if (!doc) return;
+  if (!doc || S3) return;
   if (m) {
     const k = { KeyS: () => save(e.shiftKey), KeyP: () => print(), KeyF: act.find, KeyG: act.goto, Digit0: act.fit, Digit9: act.whole, Equal: () => zoomBy(1.2), NumpadAdd: () => zoomBy(1.2), Minus: () => zoomBy(1 / 1.2), NumpadSubtract: () => zoomBy(1 / 1.2), Home: act.first, End: act.last }[e.code]; if (k) return run(k);
     if (!field) { if (e.code === 'KeyZ') return run(() => step(!e.shiftKey)); if (e.code === 'KeyY') return run(act.redo); if (e.code === 'KeyC') return run(copy); }
@@ -1330,7 +1369,7 @@ async function dropped(list, x = 0, y = 0) {
   const pics = list.filter(p => /\.(png|jpe?g|webp|bmp)$/i.test(p)), at = doc && under({ clientX: x / devicePixelRatio, clientY: y / devicePixelRatio });
   if (doc) pics.forEach(p => addImage(TILE + '?img=' + encodeURIComponent(p), at, /\.jpe?g$/i.test(p)));
   list = list.filter(p => /\.pdf$/i.test(p) || kindName(p) !== 'pdf'); if (!list.length) return; if (!doc) { open(list[0]); if (list.length > 1) setTimeout(() => merge(list.slice(1)), 400); } else if (await safe()) open(list[0]); }
-window.__app = { open, api, wire, goTo: i => goTo(i), get state() { return { doc, pages, Z, cur, cfg, hits, places, secs, dirty: !!dirty(), active, jobs: jobs.length, flying: !!flying }; }, save, act };
+window.__app = { get solid() { return S3; }, open, api, wire, goTo: i => goTo(i), get state() { return { doc, pages, Z, cur, cfg, hits, places, secs, dirty: !!dirty(), active, jobs: jobs.length, flying: !!flying }; }, save, act };
 (async () => {
   chrome(); show(null);
   wallStart();

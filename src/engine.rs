@@ -186,6 +186,12 @@ impl Engine {
         Ok(json!({ "id": id, "name": name, "path": path, "sizes": sizes }))
     }
 
+    /// Рамки 3D-моделей на странице.
+    pub fn solids(&mut self, id: u32, index: i32) -> Result<Value, String> {
+        let page = self.page(id, index)?; let (f, d) = (&self.f, &self.docs[&id]); let v = self.view(d.ptr, page, index, 0); let mut out = vec![];
+        unsafe { for i in 0..(f.FPDFPage_GetAnnotCount)(page) { let a = (f.FPDFPage_GetAnnot)(page, i); if a.is_null() { continue } if matches!((f.FPDFAnnot_GetSubtype)(a), 25 | 26) { let mut r = RectF::default(); (f.FPDFAnnot_GetRect)(a, &mut r); out.push(v.rect(r.l as f64, r.t as f64, r.r as f64, r.b as f64)) } (f.FPDFPage_CloseAnnot)(a); } }
+        Ok(json!(out))
+    }
     pub fn close(&mut self, id: u32) { if let Some(d) = self.docs.remove(&id) { self.free(d) } }
 
     /// Открытая страница из небольшого кэша: повторные плитки не разбирают её заново.
@@ -332,7 +338,8 @@ impl Engine {
                 if pics.len() >= 80 { break; }
             }
         }
-        Ok(json!({ "annots": d.taken.get(&index), "links": links, "pics": pics }))
+        let solids = self.solids(id, index)?; let d = &self.docs[&id];
+        Ok(json!({ "annots": d.taken.get(&index), "links": links, "pics": pics, "solids": solids }))
     }
 
     /// Символы страницы и их рамки: [код, слева, сверху, справа, снизу, …]
