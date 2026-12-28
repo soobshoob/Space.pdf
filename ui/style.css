@@ -39,7 +39,8 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .split .pg{box-shadow:0 1px 3px rgba(0,0,0,.12),0 14px 34px -14px rgba(0,0,0,.2)}
 .tl,.pg>svg,.marks,.nt{position:absolute;inset:0;width:100%;height:100%}
 .tl{overflow:hidden}.tl img{position:absolute;display:block}
-.pg>svg{overflow:visible;pointer-events:none}.hl,.marks{mix-blend-mode:multiply;pointer-events:none}.night .hl,.night .marks{mix-blend-mode:screen;opacity:.5}
+.pg>svg{overflow:visible;pointer-events:none}.hl,.marks{mix-blend-mode:multiply;pointer-events:none}/* Осветление годится только для тёмного листа: на белом оно красит буквы, а не фон. */
+.night:not(.keepw) .hl,.night:not(.keepw) .marks{mix-blend-mode:screen;opacity:.5}
 .marks i{position:absolute;background:#b9d3ff}.marks i.f{background:#ffd9a0}.marks i.f.cur{background:#ff9d4d}
 .nt{pointer-events:none}.nt>*{pointer-events:auto}
 
