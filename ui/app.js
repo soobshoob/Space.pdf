@@ -598,7 +598,7 @@ function chrome() {
   B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', glassOn() && 'glass', S3 && 'solid3', doc?.m3 && 'm3', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
   document.documentElement.lang = cfg.lang;
   $('#tl').innerHTML = doc ? `<button class="g pill" data-a="lib" title="${esc(t.lib)}"><span>${esc(doc.name)}</span>${dirty() ? '<i></i>' : ''}</button><nav class="menu">${menus()}</nav>` : '';
-  $('#tr').innerHTML = (DEV ? '<em class="devt">Dev</em>' : '') + (doc ? `<button class="g t" data-a="view" aria-label="${t.view}" title="${t.view}" style="margin-right:8px">${ic(D.view)}</button>` : '') + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
+  $('#tr').innerHTML = (DEV ? '<em class="devt">Dev</em>' : '') + `<button class="g t" data-a="view" aria-label="${t.c.prefs}" title="${t.c.prefs}" style="margin-right:8px">${ic(D.view)}</button>` + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
   if (wall.sig !== cfg.paper) { wall.sig = cfg.paper; wallTint(); }
   bar(); counter(); ruler();
 }
@@ -649,7 +649,11 @@ function shelves() {
   shelfEye = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('far', !e.isIntersecting)), { root: l, rootMargin: '60% 0px' });
   l.querySelectorAll('.shelf').forEach(e => shelfEye.observe(e));
 }
+/** Настройки в библиотеке открываются поверх полок: полки остаются на месте. Страничных пунктов здесь нет. */
+const inLib = () => !S3 && (panel === 'lib' || !doc), libSetOn = () => !!$('#libset');
+function libSet(on) { $('#libset')?.remove(); if (on) document.body.insertAdjacentHTML('beforeend', `<div id="libset"><div class="back" data-a="shut"></div>${view3Html()}</div>`); }
 function show(k, html = '') {
+  if (k === 'view' && inLib()) return libSet(true); libSet(false);
   panel = k; const P = $('#panel'); B.classList.toggle('inlib', k === 'lib'); if (!k || k === 'lib') setTimeout(shelves, 0);
   if (!k) { P.innerHTML = doc ? '' : home(); if (hits.list.length && doc) { hits = { q: '', list: [], at: -1 }; repaint(); } counter(); return; }
   const back = '<div class="back" data-a="shut"></div>';
@@ -847,7 +851,7 @@ const act = {
   },
   async images() { const p = pic && pages.find(p => p.uid === pic.u); if (!p?.doc) return say(t.pickPic); const f = await win('target', { ext: 'png', name: base() + ' ' + (pages.indexOf(p) + 1) + ' ' + t.pg.picName + '.png' }); if (f) api('images', { id: p.doc, index: p.index, path: f, only: pic.i }).then(r => say(r.count ? t.saved : t.imgNone), fail); }
 };
-function lang(k) { cfg.lang = k; keep(); t = T[k]; chrome(); if (panel === 'view') show('view'); else if (!doc) show(null); repaint(); ruler(); }
+function lang(k) { cfg.lang = k; keep(); t = T[k]; chrome(); if (libSetOn()) { show(doc ? 'lib' : null); libSet(true); } else if (panel === 'view') show('view'); else if (!doc) show(null); repaint(); ruler(); }
 
 /* ---------- файлы ---------- */
 const base = () => doc.name.replace(/\.[a-z]{3,4}$/i, '');
@@ -1311,7 +1315,7 @@ const hand = {
   lib: () => { document.activeElement?.blur(); if (panel === 'lib') show(null); else shelve(); }, bind: i => { libAt = +i; show(doc ? 'lib' : null); },
   do: k => { const e = $('#tl'); e.classList.add('shut'); document.activeElement?.blur(); e.addEventListener('pointerleave', () => e.classList.remove('shut'), { once: true }); act[k](); },
   bold: () => style({ b: cfg.bold = !cfg.bold }), ital: () => style({ i: cfg.ital = !cfg.ital }),
-  cmd: () => show('cmd'), view: () => show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
+  cmd: () => show('cmd'), view: () => libSetOn() ? libSet(false) : show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (libSetOn()) return libSet(false); if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
   min: () => win('min'), max: () => win('max'), quit, tool: setTool, shape: v => { cfg.shape = +v; erase = false; keep(); bar(); }, color: c => { if (tool === 'marker') cfg.ink = c; else cfg.pen = c; erase = false; keep(); bar(); if (typeNow?.block) typeNow.set({ c }); else if (typeNow) { typeNow.a.c = c; typeNow.a.dirty = true; typeNow.fit(); } },
   dash: v => { cfg.dash = !!+v; keep(); bar(); }, width: v => { cfg.w = +v; keep(); bar(); }, sides: v => { cfg.sides = Math.max(3, Math.min(12, cfg.sides + +v)); keep(); bar(); }, erase: () => { erase = !erase; bar(); },
   solid: v => { const [u, i] = v.split(':'); openSolid(u, i); }, s3close: leave3, s3view: k => S3.v.view(k), s3fit: () => S3.v.fit(),
@@ -1406,7 +1410,7 @@ addEventListener('keydown', e => {
   if (f.id === 'pw' && e.key === 'Enter') return run(hand.pw);
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && doc && !typeNow && !panel) { const k = e.key.toLowerCase(), has = pic || picked && pages.find(p => p.uid === picked.u)?.annots.find(a => a.id === picked.id)?.k === 'img'; if (k === 'v' && imgClip) return run(pasteImg); if (has && (k === 'c' || k === 'x')) return run(() => picDo(k === 'c' ? 'copy' : 'cut')); }
   if (S3 && !field && solidKey(e)) return e.preventDefault();
-  if (e.key === 'Escape') return run(() => { if (panel) hand.shut(); else if (noteOpen) { document.activeElement.blur(); noteOpen = null; repaint(); } else if (erase) { erase = false; bar(); } else if (zen) act.zen(); else { sel = picked = pgSel = pic = null; tool = 'select'; hidden = false; chrome(); repaint(); } });
+  if (e.key === 'Escape') return run(() => { if (panel || libSetOn()) hand.shut(); else if (noteOpen) { document.activeElement.blur(); noteOpen = null; repaint(); } else if (erase) { erase = false; bar(); } else if (zen) act.zen(); else { sel = picked = pgSel = pic = null; tool = 'select'; hidden = false; chrome(); repaint(); } });
   if (e.key === 'F11') return run(act.zen);
   if (m && (e.code === 'KeyK' || e.shiftKey && e.code === 'KeyP')) return run(() => show(panel === 'cmd' ? null : 'cmd'));
   if (m && e.code === 'KeyO') return run(act.open);

@@ -138,8 +138,8 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .rack{position:relative;margin:0 auto;transform-style:preserve-3d;--e:44px}
 .rack i{display:block;position:absolute}
 .shelf{position:relative;height:226px;transform-style:preserve-3d}
-.board{left:0;right:0;bottom:27px;height:52px;transform-origin:50% 100%;transform:rotateX(90deg);background:linear-gradient(#b9ad99,#d9cfbd 60%,#e6ddcd)}
-.beam{position:absolute;left:0;right:0;bottom:22px;height:5px;border-radius:0 0 2px 2px;background:linear-gradient(#f1eadd,#cdbfa6);box-shadow:0 5px 9px -4px rgba(40,30,15,.35)}
+.board{left:0;right:0;bottom:27px;height:52px;transform-origin:50% 100%;transform:rotateX(90deg);background:linear-gradient(#b0aeab,#d0cecc 60%,#e2e1df)}
+.beam{position:absolute;left:0;right:0;bottom:22px;height:5px;border-radius:0 0 2px 2px;background:linear-gradient(#f3f2f1,#c3c1be);box-shadow:0 5px 9px -4px rgba(28,28,30,.32)}
 .beam b{position:absolute;left:2px;top:7px;font-size:calc(14px/var(--s));font-weight:600;line-height:1.2;max-width:70%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}
 .shelf.far>*{display:none!important}
 .bds{position:absolute;left:6px;right:6px;bottom:27px;height:196px;display:flex;align-items:flex-end;gap:3px;transform-style:preserve-3d;transform:translateZ(-4px)}
@@ -249,7 +249,7 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .facts{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:0;font-size:15px}.facts dt{color:var(--soft)}.facts dd{margin:0}
 .facts button{display:inline-flex;align-items:center;gap:7px;color:inherit;text-decoration:underline;text-decoration-color:var(--soft);text-underline-offset:3px}.facts button:hover{text-decoration-color:currentColor}.facts svg{width:17px;height:17px}
 /* в библиотеке кнопки окна остаются на месте */
-.inlib #tr{z-index:10;transform:none;opacity:1;pointer-events:auto}.inlib #tr [data-a=view]{display:none}
+.inlib #tr{z-index:10;transform:none;opacity:1;pointer-events:auto}
 .lib header>span{display:flex;align-items:center;gap:4px}.lib header .btn{margin-left:8px}.todoc{display:inline-flex;align-items:center;gap:8px}
 .beam b{font-style:normal}
 /* закрытое меню не занимает верх окна: иначе оно раскрывалось от пустого места и мешало тянуть окно */
@@ -305,3 +305,4 @@ input[type=checkbox]{appearance:none;flex:none;margin:0;width:42px;height:24px;b
 .logo em,.devt{font-style:normal;font-size:12px;font-weight:600;line-height:20px;padding:0 8px;border-radius:10px;background:#ff9d4d;color:#17181a;letter-spacing:0}.devt{margin-right:8px;pointer-events:none}
 .dev .logo svg{fill:#e2701f}.dev .night .logo svg{fill:#ff9d4d}
 .lib>.logo em{display:none}
+#libset>*{position:fixed;z-index:9}#libset>.back{z-index:9!important}
