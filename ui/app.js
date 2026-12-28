@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.14';
+const VERSION = '0.15';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -825,7 +825,7 @@ const act = {
   async rotate(l = [cur]) { await finish(); picked = null; const s = new Set(l); commit(pages.map((p, i) => s.has(i) ? { ...p, rot: (p.rot + 1) % 4, annots: p.annots.map(a => map(a, turn(dims(p)[1]), 1)) } : p)); },
   insert() { const [w, h] = dims(pages[cur]), n = pages.slice(); n.splice(cur + 1, 0, { uid: ++uid, doc: 0, index: 0, rot: 0, w, h, annots: [], seen: true }); commit(n); goTo(cur + 1); },
   text: () => setTool('text'), marker: () => setTool('marker'), pen: () => setTool('pen'), note: () => setTool('note'), sign: () => setTool('sign'), eraser() { if (doc.view) return say(t.viewOnly); if (tool !== 'marker' && tool !== 'pen') setTool('pen'); erase = true; bar(); }, undo: () => step(true), redo: () => step(false),
-  zen() { zen = !zen; hidden = false; if (zen) { tool = 'select'; erase = false; } win('full', { on: zen }); chrome(); repaint(); say(zen ? t.zenOn : t.zenOff); }, fit() { const s = spot(); s.z = Math.min(8, (vw - 60) / ppt(cfg.arr === 'col' ? L.W : dims(pages[cur])[0])); s.dx = dims(pages[cur])[0] / 2; fly(toCam(s)); }, whole() { const [w, h] = dims(pages[cur]); fly({ x: L.x[cur] + w / 2, y: L.y[cur] + h / 2, z: fitZ(cur) }); },
+  zen() { zen = !zen; hidden = false; if (zen) { tool = 'select'; erase = false; } win('full', { on: zen }); chrome(); repaint(); if (zen) wake(4500); say(zen ? S3 ? t.zenOn3 : t.zenOn : t.zenOff); }, fit() { const s = spot(); s.z = Math.min(8, (vw - 60) / ppt(cfg.arr === 'col' ? L.W : dims(pages[cur])[0])); s.dx = dims(pages[cur])[0] / 2; fly(toCam(s)); }, whole() { const [w, h] = dims(pages[cur]); fly({ x: L.x[cur] + w / 2, y: L.y[cur] + h / 2, z: fitZ(cur) }); },
   col: () => setArr('col'), rows: () => setArr('rows'), cols: () => setArr('cols'), split() { cfg.split = !cfg.split; keep(); chrome(); relay(); }, night() { cfg.paper = cfg.paper === 'night' ? 'white' : 'night'; keep(); chrome(); repaint(); draw(); }, dock() { cfg.dock = NEXT[cfg.dock]; keep(); chrome(); },
   lang: () => lang(cfg.lang === 'uk' ? 'en' : 'uk'),
   glass(v) { cfg.glass = v == null ? !cfg.glass : v; keep(); chrome(); wallShow(); ruler(); },
@@ -1290,6 +1290,13 @@ scroll.addEventListener('scroll', () => {
   const y = scroll.scrollTop, d = y - lastTop; lastTop = y; draw();
   if (cfg.auto && tool === 'select' && !panel && !flying && !scrub && !zen && doc && Math.abs(d) > 5 && performance.now() - zoomed > 250) { const v = d > 0 && y > padY(); if (v !== hidden) { hidden = v; B.classList.toggle('hide', v); } }
 }, { passive: true });
+/** В режиме «лише документ» кнопка возврата видна, пока движется мышь, и гаснет, когда человек смотрит на документ. */
+let wakeT, wakeTo = 0;
+function wake(ms = 2200) {
+  if (!zen) return; const u = $('#unzen'), end = performance.now() + ms; if (!u.classList.contains('up')) { u.innerHTML = ic(D.unfull) + `<span>${t.zenBack}</span>`; u.classList.add('up'); }
+  if (end < wakeTo) return; wakeTo = end; clearTimeout(wakeT); wakeT = setTimeout(() => { wakeTo = 0; if (u.matches(':hover')) return wake(); u.classList.remove('up'); }, ms);
+}
+addEventListener('pointermove', e => { if (zen && (e.movementX || e.movementY)) wake(); }, { passive: true });
 $('#peek').addEventListener('pointerenter', () => { hidden = false; B.classList.remove('hide'); });
 $('#barwrap').addEventListener('pointerleave', () => { if (zen && tool === 'select' && !drag) setTimeout(() => zen && !$('#barwrap').matches(':hover') && B.classList.add('hide'), 500); });
 let libT; addEventListener('resize', () => { clearTimeout(libT); libT = setTimeout(() => { if (cfg.lib === 'rack' && (panel === 'lib' || !doc)) show(doc ? 'lib' : null); }, 150); });

@@ -294,3 +294,4 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .k-cd .in::before{left:50%;margin-left:-58px}.k-cd .in{background:rgba(214,222,232,.5)!important}
 .c3 input{height:28px;margin:0;accent-color:var(--ink)}
 .vert .c3:not(.tip3){flex-direction:column;gap:10px;padding:6px;width:58px}.vert .c3 .ax{flex-direction:column}.vert .c3 input{width:28px;height:150px;writing-mode:vertical-lr;direction:rtl}.vert .c3 output{min-width:0;font-size:12px;text-align:center;line-height:1.2}.vert .tip3{max-width:190px;border-radius:20px;padding:12px 16px}
+#unzen{position:fixed;top:14px;right:14px;z-index:7;height:44px;padding:0 18px 0 14px;border-radius:22px;display:flex;align-items:center;gap:10px;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}.zen.hide #unzen.up{opacity:1;visibility:visible}#unzen:hover{background:var(--thick)}
