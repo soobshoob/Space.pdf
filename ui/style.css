@@ -149,6 +149,9 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 @keyframes pull{28%{transform:translate3d(calc(var(--tx)*.12),-14px,190px) rotateY(-12deg)}100%{transform:translate3d(var(--tx),var(--ty),300px) rotateY(-90deg)}}
 .bd.pull .sr{animation:lid .46s .34s cubic-bezier(.3,0,.2,1) forwards}
 @keyframes lid{to{transform:rotateY(-245deg)}}
+.bd.pull.push{animation:push .44s both}.bd.pull.push .sr{animation:shutlid .2s cubic-bezier(.3,0,.4,1) both}
+@keyframes push{0%{transform:translate3d(var(--tx),var(--ty),300px) rotateY(-90deg);animation-timing-function:cubic-bezier(.35,0,.6,1)}68%{transform:translate3d(calc(var(--tx)*.06),-9px,90px) rotateY(-9deg);animation-timing-function:cubic-bezier(.2,.6,.3,1)}100%{transform:none}}
+@keyframes shutlid{from{transform:rotateY(-245deg)}to{transform:rotateY(-90deg)}}
 .bd.pull .sd{display:none}
 .bd.pull .nm{display:none}
 .in{right:3px;top:5px;width:calc(var(--d) - 8px);height:calc(100% - 10px);transform-origin:100% 50%;transform:rotateY(-90deg);background:#fff center/cover no-repeat}

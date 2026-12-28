@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.13';
+const VERSION = '0.14';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
 let doc = null;           // { id, name, path, password, count }
@@ -247,8 +247,13 @@ async function openSolid(u, i) {
   try {
     const r = await fetch(TILE + '?m3=' + encodeURIComponent(JSON.stringify({ path: d.path, password: d.password || '', i: p.index, n: +i }))); if (!r.ok) throw await r.text(); const b = await r.arrayBuffer(); if (S3?.d !== d || doc !== d || S3.v) return;
     S3.v = new Solid(H.querySelector('.v3'), { onview: k => { if (S3) { S3.on = k; if (S3.on3) chrome(); } }, onmeasure: (el, l, v) => { el.innerHTML = `<b>${num(l)} ${t.m3.mm}</b><span>${['X', 'Y', 'Z'].map((n, i) => `${n} ${num(v[i])}`).join('&emsp;')}</span>`; } });
-    solidBar(); S3.v.load(b); S3.on3 = true; H.querySelector('.wait3').remove(); chrome(); S3.v.cv.focus({ preventScroll: true }); if (S3.v.m.lost || S3.v.m.warn.includes('prc parts')) say(t.m3.part);
+    solidBar(); S3.v.load(b); S3.on3 = true; H.querySelector('.wait3').remove(); chrome(); shotCover(); S3.v.cv.focus({ preventScroll: true }); if (S3.v.m.lost || S3.v.m.warn.includes('prc parts')) say(t.m3.part);
   } catch (e) { console.error(e); if (S3?.d !== d) return; leave3(); say(t.m3.errs[e === 'webgl' ? e : String(e)] || t.m3.errs.other); }
+}
+/** Обложка 3D-файла в библиотеке: сама модель, а не страница с пустым окном. */
+function shotCover() {
+  const d = doc, im = new Image(); im.onload = () => { const w = 340, h = 255, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), k = Math.min(w / im.width, h / im.height); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); if (doc === d) { doc.cover = c.toDataURL('image/jpeg', .85); recent(); } };
+  im.src = S3.v.shot();
 }
 function closeSolid() { if (!S3) return; S3.v?.close(); S3 = null; const H = $('#solid'); H.hidden = true; H.innerHTML = ''; B.classList.remove('solid3'); }
 /** Панель 3D стоит там же, где панель с карандашами, и так же переносится за ручку. */
@@ -655,6 +660,22 @@ function show(k, html = '') {
   if (k === 'cmd') { ci = 0; cmdList(); }
   P.querySelector('input:not([type=range]):not([type=checkbox])')?.focus(); counter();
 }
+/** Путь папки от её места на полке до середины экрана. */
+function toMiddle(b) {
+  const r = b.getBoundingClientRect(), z = +b.closest('.rack').style.zoom || 1;
+  b.style.setProperty('--tx', ((vw / 2 - (r.left + r.width / 2)) / z - 107) + 'px'); b.style.setProperty('--ty', ((vh * .52 - (r.top + r.height / 2)) / z) + 'px');
+}
+/** Выход в библиотеку: открытие наоборот и вдвое быстрее. Папка закрывается и становится на своё место. */
+function shelve() {
+  const path = doc?.path; show('lib'); if (!path || still.matches) return;
+  const i = store.get('recent', []).findIndex(x => x.path === path), b = i < 0 ? null : $(`#lb [data-a="rec:${i}"]`); if (!b) return;
+  const l = $('.lib'), r = b.getBoundingClientRect(); if (r.bottom > vh - 20 || r.top < 60) l.scrollTop += r.top + r.height / 2 - vh / 2;
+  if (b.classList.contains('bd')) { toMiddle(b); b.classList.add('pull', 'push'); const end = () => b.classList.remove('pull', 'push'); b.addEventListener('animationend', e => { if (e.target === b) end(); }); setTimeout(end, 700); return; }
+  // В остальных видах обложка уменьшается из середины экрана до своего места в списке.
+  const q = b.getBoundingClientRect(), k = cfg.lib === 'list' ? 1.04 : Math.min(3.4, vh * .7 / q.height);
+  b.style.animation = 'none';
+  b.animate([{ transform: `translate(${vw / 2 - q.left - q.width / 2}px,${vh / 2 - q.top - q.height / 2}px) scale(${k})`, zIndex: 9, position: 'relative' }, { transform: 'none', zIndex: 9, position: 'relative' }], { duration: 340, easing: 'cubic-bezier(.25,.8,.3,1)' });
+}
 const home = () => libHtml(true);
 /** Библиотека: недавние документы разложены по скоросшивателям, один скоросшиватель на папку диска. */
 let libAt = null;
@@ -765,7 +786,8 @@ const NEXT = { bottom: 'left', left: 'top', top: 'right', right: 'bottom' };
 /** Название команды говорит, что случится сейчас, а не как она называется вообще. */
 const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'exact' && doc && !doc.own ? t.c.quick : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'glass' ? (cfg.glass ? t.c.glassOff : t.c.glass) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
 const tick = k => S3 ? (k === 's3' + S3.on || k === 's3rule' && S3.tool || k === 's3cut' && S3.cut ? '✓' : '') : k === cfg.arr ? '✓' : '';
-const menus = () => cmds().map(([g, items]) => [g, items.filter(([k]) => can(k))]).filter(x => x[1].length).map(([g, items]) => `<div class="mi"><button class="mt" aria-haspopup="true">${t.g[g]}</button><div class="ddw"><div class="dd g thick">${items.map(([k, d, hint = '']) => `<button class="row" data-a="do:${k}">${ic3(d)}<span>${esc(label(k))}</span><em>${tick(k) || hint}</em></button>`).join('')}</div></div></div>`).join('') + tb('do:cmd', D.find, t.all) + tb('do:zen', D.full, t.c.zen);
+/** Настройки живут в кнопке справа вверху, поэтому в меню их нет; в палитре команд они находятся. */
+const menus = () => cmds().filter(([g]) => g !== 'set').map(([g, items]) => [g, items.filter(([k]) => k !== 'prefs' && can(k))]).filter(x => x[1].length).map(([g, items]) => `<div class="mi"><button class="mt" aria-haspopup="true">${t.g[g]}</button><div class="ddw"><div class="dd g thick">${items.map(([k, d, hint = '']) => `<button class="row" data-a="do:${k}">${ic3(d)}<span>${esc(label(k))}</span><em>${tick(k) || hint}</em></button>`).join('')}</div></div></div>`).join('') + tb('do:cmd', D.find, t.all) + tb('do:zen', D.full, t.c.zen);
 const VERB = { delete: 'delete|видалити', extract: 'extract|витягти', rotate: 'rotate|повернути', print: 'print|друк|друкувати' };
 const parse = s => { const out = []; for (const part of s.split(',')) { const m = part.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/); if (!m) return null; const a = +m[1], b = +(m[2] || m[1]); if (a < 1 || b > pages.length || a > b) return null; for (let i = a; i <= b; i++) if (!out.includes(i - 1)) out.push(i - 1); } return out; };
 function cmdList() {
@@ -808,7 +830,7 @@ const act = {
   lang: () => lang(cfg.lang === 'uk' ? 'en' : 'uk'),
   glass(v) { cfg.glass = v == null ? !cfg.glass : v; keep(); chrome(); wallShow(); ruler(); },
   keepw(v) { cfg.keepw = v == null ? !cfg.keepw : v; if (cfg.keepw && cfg.paper !== 'night') cfg.paper = 'night'; keep(); chrome(); repaint(); draw(); },
-  lib: () => show('lib'), cmd: () => show('cmd'),
+  lib: () => shelve(), cmd: () => show('cmd'),
   github: () => win('url', { url: 'https://github.com/soobshoob' }).catch(fail),
   prefs: () => show('view'), s3page: () => leave3(), ...Object.fromEntries(VIEWS3.map(k => ['s3' + k, () => hand.s3view(k)])), s3fit: () => hand.s3fit(), s3rule: () => hand.s3rule(), s3cut: () => hand.s3cut(),
   async s3png() { const u = S3.v.shot(), f = await win('target', { ext: 'png', name: base() + '.png' }); if (f) api('write', { path: f, data: u }).then(() => say(t.saved), fail); },
@@ -1276,7 +1298,7 @@ addEventListener('resize', () => { const s = doc && spot(); vw = innerWidth; vh 
 /* ---------- нажатия в панелях ---------- */
 const hand = {
   github: () => act.github(),
-  lib: () => { document.activeElement?.blur(); show(panel === 'lib' ? null : 'lib'); }, bind: i => { libAt = +i; show(doc ? 'lib' : null); },
+  lib: () => { document.activeElement?.blur(); if (panel === 'lib') show(null); else shelve(); }, bind: i => { libAt = +i; show(doc ? 'lib' : null); },
   do: k => { const e = $('#tl'); e.classList.add('shut'); document.activeElement?.blur(); e.addEventListener('pointerleave', () => e.classList.remove('shut'), { once: true }); act[k](); },
   bold: () => style({ b: cfg.bold = !cfg.bold }), ital: () => style({ i: cfg.ital = !cfg.ital }),
   cmd: () => show('cmd'), view: () => show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
@@ -1290,8 +1312,7 @@ const hand = {
     const b = $(`.bd[data-a="rec:${i}"]`);
     if (b && !still.matches) {
       // Папка выезжает к середине экрана, поворачивается обложкой к нам, обложка откидывается быстрее, чем движется сама папка.
-      const r = b.getBoundingClientRect(), z = +b.closest('.rack').style.zoom || 1;
-      b.style.setProperty('--tx', ((vw / 2 - (r.left + r.width / 2)) / z - 107) + 'px'); b.style.setProperty('--ty', ((vh * .52 - (r.top + r.height / 2)) / z) + 'px');
+      toMiddle(b);
       b.classList.add('pull'); await new Promise(r => setTimeout(r, 900));
     }
     open(x.path);
