@@ -43,7 +43,7 @@ I believe software is becoming personal: you say what you need, and AI makes it.
 
 ## Install and set up
 
-Everything below is free. Nobody may charge you for installing or setting up the program.
+You can install the program yourself, free of charge, by the steps below. Only the author may offer paid installation, setup or support.
 
 You need Windows 10 or 11, 64-bit. Windows 11 already has the Microsoft WebView2 component the program needs. If it is missing, the installer offers to open the Microsoft download page.
 
@@ -86,7 +86,7 @@ Icons and logos are laid out by `python3 gen/logo.py`, the list of third-party l
 
 ## License
 
-Space.pdf is source available: you can read the source, change it and share it free of charge, at work too. Selling the program or charging for its installation is not allowed, the name and the author must stay. The full terms are in [LICENSE.md](LICENSE.md) ([Ukrainian](LICENSE.uk.md)).
+Space.pdf is source available: you can read the source, change it and share it free of charge, at work too. Selling the program is not allowed, only the author may offer paid installation, setup or support, and the name and the author must stay. The full terms are in [LICENSE.md](LICENSE.md) ([Ukrainian](LICENSE.uk.md)).
 
 Parts made by other people keep their own licenses: PDFium, the Onest and Liberation fonts, the Rust libraries and others. They are listed with full texts in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
