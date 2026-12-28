@@ -1,0 +1,59 @@
+# Builds Space.pdf, packs the installer and publishes a release. Cross-compiled from Linux, as in the README.
+# Started by hand: Actions → Release → Run workflow. The version comes from Cargo.toml.
+# With "publish" switched off everything is built and checked, and nothing is published.
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release
+        type: boolean
+        default: true
+permissions:
+  contents: write
+env:
+  TARGET: x86_64-pc-windows-gnu
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          grep -q "\"version\": \"$v\"" tauri.conf.json || { echo "tauri.conf.json has another version than Cargo.toml ($v)"; exit 1; }
+          grep -q "\"DisplayVersion\" \"$v\"" setup.nsi || { echo "setup.nsi has another version than Cargo.toml ($v)"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nsis
+          rustup target add "$TARGET"
+      - name: Build
+        run: cargo build --release --locked --bin space-pdf --target "$TARGET"
+      - name: Pack
+        run: |
+          out=dist/Space-pdf; mkdir -p "$out/licenses"
+          cp "target/$TARGET/release/space-pdf.exe" lib/win/pdfium.dll "$out/"
+          loader="target/$TARGET/release/WebView2Loader.dll"
+          [ -f "$loader" ] || loader=$(ls ~/.cargo/registry/src/*/webview2-com-sys-*/x64/WebView2Loader.dll | tail -1)
+          cp "$loader" "$out/"
+          cp lib/*LICENSE*.txt "$out/licenses/"
+          for f in LICENSE.md LICENSE.uk.md THIRD-PARTY-LICENSES.txt; do
+            if [ -f "$f" ]; then cp "$f" "$out/licenses/"
+            elif [ "${{ inputs.publish }}" = true ]; then echo "$f is missing: a release must contain it"; exit 1
+            else echo "::warning::$f is missing: a release will not be published without it"; fi
+          done
+          makensis -V2 setup.nsi
+          (cd dist && zip -qr "../Space.pdf-${{ steps.v.outputs.version }}-portable.zip" Space-pdf)
+          ls -la dist "$out" "$out/licenses" ./*.zip
+          test "$(stat -c %s dist/Space-pdf-Setup.exe)" -gt 3000000
+      - name: Publish
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v='${{ steps.v.outputs.version }}'
+          gh release create "v$v" dist/Space-pdf-Setup.exe "Space.pdf-$v-portable.zip" --target "$GITHUB_SHA" --title "Space.pdf $v" --notes "Installer: Space-pdf-Setup.exe. No administrator rights needed; Windows may warn about an unknown publisher because the file is not signed. Portable: unpack the zip and run space-pdf.exe. Terms: LICENSE.md, LICENSE.uk.md."
