@@ -21,7 +21,10 @@ let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const VERSION = '0.17';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
-const LOGO = `<span class="logo" role="img" aria-label="Space.pdf"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf</span>`;
+/** Сборка для проб: свои данные, метка в окне, без назначения программой по умолчанию. */
+const DEV = !!window.SPACE_DEV, NAME = DEV ? 'Space.pdf Dev' : 'Space.pdf';
+if (DEV) document.documentElement.classList.add('dev');
+const LOGO = `<span class="logo" role="img" aria-label="${NAME}"><svg viewBox="0 0 96 96" aria-hidden="true"><path d="M0 32V19A19 19 0 0 1 19 0H32V12H19A7 7 0 0 0 12 19V32ZM96 32V19A19 19 0 0 0 77 0H64V12H77A7 7 0 0 1 84 19V32ZM96 64V77A19 19 0 0 1 77 96H64V84H77A7 7 0 0 0 84 77V64ZM0 64V77A19 19 0 0 0 19 96H32V84H19A7 7 0 0 1 12 77V64Z"/></svg>Space.pdf${DEV ? '<em>Dev</em>' : ''}</span>`;
 let doc = null;           // { id, name, path, password, count }
 let pages = [], saved = pages, undo = [], redo = [];
 let Z = 1, tool = 'select', erase = false, zen = false, hidden = false, panel = null, tab = 'pages';
@@ -595,7 +598,7 @@ function chrome() {
   B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', glassOn() && 'glass', S3 && 'solid3', doc?.m3 && 'm3', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', panel === 'lib' && 'inlib'].filter(Boolean).join(' ');
   document.documentElement.lang = cfg.lang;
   $('#tl').innerHTML = doc ? `<button class="g pill" data-a="lib" title="${esc(t.lib)}"><span>${esc(doc.name)}</span>${dirty() ? '<i></i>' : ''}</button><nav class="menu">${menus()}</nav>` : '';
-  $('#tr').innerHTML = (doc ? `<button class="g t" data-a="view" aria-label="${t.view}" title="${t.view}" style="margin-right:8px">${ic(D.view)}</button>` : '') + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
+  $('#tr').innerHTML = (DEV ? '<em class="devt">Dev</em>' : '') + (doc ? `<button class="g t" data-a="view" aria-label="${t.view}" title="${t.view}" style="margin-right:8px">${ic(D.view)}</button>` : '') + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
   if (wall.sig !== cfg.paper) { wall.sig = cfg.paper; wallTint(); }
   bar(); counter(); ruler();
 }
@@ -781,7 +784,7 @@ const cmds = () => S3 ? MENU3 : COMMANDS;
 const EDITS = new Set(['save', 'undo', 'redo', 'text', 'marker', 'pen', 'note', 'sign', 'eraser', 'picture', 'order', 'merge', 'delete', 'rotate', 'insert']);
 /** Точный вид есть только у файлов, которые программа рисует сама: остальные и так готовит Office. */
 const OWN = /\.(docx|docm|dotx|pptx|pptm|ppsx)$/i;
-const can = k => S3 ? !/^s3/.test(k) || S3.on3 || k === 's3page' || k === 's3help' : k === 'solid' ? !!doc?.m3 : k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
+const can = k => DEV && k === 'default' ? false : S3 ? !/^s3/.test(k) || S3.on3 || k === 's3page' || k === 's3help' : k === 'solid' ? !!doc?.m3 : k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
 const NEXT = { bottom: 'left', left: 'top', top: 'right', right: 'bottom' };
 /** Название команды говорит, что случится сейчас, а не как она называется вообще. */
 const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'exact' && doc && !doc.own ? t.c.quick : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'glass' ? (cfg.glass ? t.c.glassOff : t.c.glass) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
@@ -837,7 +840,7 @@ const act = {
   s3help: () => show('box', `<b>${t.m3.helpT}</b><dl class="facts keys3">${t.m3.keys.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><div class="fl"><button class="btn solid" data-a="shut">${t.done}</button></div>`),
   solid() { const i = pages.findIndex(p => solids.has(p.doc + ':' + p.index)); if (i >= 0) openSolid(pages[solids.has(pages[cur]?.doc + ':' + pages[cur]?.index) ? cur : i].uid, 0); },
   async default() { if (await win('default', {}).catch(() => false)) return say(t.defOk); say(t.defT); defWait = true; win('default', { ask: true }).catch(fail); },
-  about: () => show('box', `${LOGO}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}</dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.github)}github.com/soobshoob</button></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl"><button class="btn quiet" data-a="do:default">${t.def}</button><button class="btn solid" data-a="shut">${t.done}</button></div>`),
+  about: () => show('box', `${LOGO}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}</dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.github)}github.com/soobshoob</button></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl">${DEV ? '' : `<button class="btn quiet" data-a="do:default">${t.def}</button>`}<button class="btn solid" data-a="shut">${t.done}</button></div>`),
   async picture() {
     if (TI) { const l = await win('pick', { kind: 'image' }); if (l?.[0]) addImage(TILE + '?img=' + encodeURIComponent(l[0]), null, /\.jpe?g$/i.test(l[0])); return; }
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addImage(URL.createObjectURL(i.files[0]), null, i.files[0].type === 'image/jpeg'); i.click();
@@ -886,7 +889,7 @@ function shown(r, password) {
   doc.cover = rec?.cover; closeSolid(); lay(); chrome(); show(null); first(i);
   if (v?.z) { calm = -1; setCam({ x: cam().x, y: L.y[i] + (vh / 2 - 72) / ppt(v.z), z: v.z }); }
   setTimeout(cover, 700);
-  win('title', { text: r.name + ' — Space.pdf' }); scroll.focus(); recent();
+  win('title', { text: r.name + ' — ' + NAME }); scroll.focus(); recent();
   api('outline', { id: r.id }).then(o => { if (doc?.id === r.id) { outline = o; marksOf(); ruler(); } }, console.error);
 }
 /** Начальный вид. Пока человек ничего не тронул, он подстраивается под размер окна. */

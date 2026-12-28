@@ -2,3 +2,5 @@ target/
 dist/
 gen/schemas/
 lib/linux/
+target-dev/
+dev/

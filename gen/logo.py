@@ -62,3 +62,11 @@ leaves = {
 open('icons/pdf-file.svg', 'w').write(leaves[256])
 fs = {n: Image.open(io.BytesIO(cairosvg.svg2png(v.encode(), output_width=n, output_height=n))).convert('RGBA') for n, v in leaves.items()}
 fs[256].save('icons/pdf-file.ico', sizes=[(n, n) for n in fs], append_images=[fs[n] for n in fs if n != 256])
+
+# Сборка для проб «Space.pdf Dev»: тот же знак, но тёмный на оранжевом, чтобы на панели задач её нельзя было спутать с рабочей.
+WARM = '#ff9d4d'; swap = lambda v: v.replace(INK, '@').replace(GLOW, INK).replace('@', WARM)
+def pngd(n):
+    v = big if n not in small else (lambda o, s, a, t, r: f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}"><rect width="{n}" height="{n}" rx="{n*.23}" fill="{INK}"/><path fill="{GLOW}" d="{mark(o, o, s, a, t, r)}"/></svg>')(*small[n])
+    return Image.open(io.BytesIO(cairosvg.svg2png(swap(v).encode(), output_width=n, output_height=n))).convert('RGBA')
+pngd(512).save('icons/dev.png'); ds = {n: pngd(n) for n in sizes}
+ds[256].save('icons/dev.ico', sizes=[(n, n) for n in sizes], append_images=[ds[n] for n in sizes[:-1]])

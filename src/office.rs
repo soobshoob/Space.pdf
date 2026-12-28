@@ -17,7 +17,7 @@ pub fn kind(p: &Path) -> Option<&'static str> {
     if has(WORD) { Some("word") } else if has(SHEET) { Some("sheet") } else if has(SLIDES) { Some("slides") } else { None }
 }
 
-fn cache() -> PathBuf { std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Space-pdf-view") }
+fn cache() -> PathBuf { std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join(std::env::var("SPACE_VIEW").as_deref().unwrap_or("Space-pdf-view")) }
 /// Имя в кэше зависит от пути, размера и времени изменения: исправленный файл готовится заново.
 fn slot(p: &Path, to: &str, own: bool) -> Result<PathBuf, String> {
     let m = std::fs::metadata(p).map_err(|e| e.to_string())?;

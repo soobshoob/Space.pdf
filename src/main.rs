@@ -55,6 +55,7 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
             open::that_detached(p).map(|_| Value::Null).map_err(|e| e.to_string())
         }
         // Программа для PDF: Windows разрешает выбрать её только самому человеку, поэтому здесь готовится запись о программе и открывается нужная страница параметров.
+        "default" if is_dev(&win.app_handle().config().identifier) => Err("dev".into()),
         "default" => {
             #[cfg(windows)] { if a["ask"].as_bool() == Some(true) { deflt::offer()?; } return Ok(json!(deflt::is())); }
             #[cfg(not(windows))] Ok(json!(false))
@@ -116,7 +117,13 @@ fn home(base: &std::path::Path, id: &str) -> Option<std::path::PathBuf> {
     match std::fs::rename(&old, &new) { Ok(()) => None, Err(_) => Some(old) }
 }
 
+/// Сборка для проб «Space.pdf Dev»: своё имя, своя папка данных, в реестр не пишет.
+fn is_dev(id: &str) -> bool { id.ends_with(".dev") }
+
 fn main() {
+    let ctx = tauri::generate_context!();
+    let dev = is_dev(&ctx.config().identifier);
+    if dev { std::env::set_var("SPACE_VIEW", "Space-pdf-dev-view"); }
     let early = std::env::args().skip(1).find(|a| !a.starts_with('-')).map(|p| std::thread::spawn(move || open_early(p)));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -130,11 +137,11 @@ fn main() {
             });
         })
         .invoke_handler(tauri::generate_handler![call])
-        .setup(|app| {
+        .setup(move |app| {
             let mut win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
-            if let Some(d) = data_dir(&app.config().identifier) { win = win.data_directory(d); }
+            if dev { win = win.initialization_script("window.SPACE_DEV = true"); } else if let Some(d) = data_dir(&app.config().identifier) { win = win.data_directory(d); }
             let win = win
-                .title("Space.pdf")
+                .title(if dev { "Space.pdf Dev" } else { "Space.pdf" })
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(520.0, 420.0)
                 .decorations(false)
@@ -156,7 +163,7 @@ fn main() {
             WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) => { let _ = win.emit("app", json!({ "drop": paths, "x": position.x, "y": position.y })); }
             _ => {}
         })
-        .run(tauri::generate_context!())
+        .run(ctx)
         .expect("не удалось запустить окно");
 }
 
