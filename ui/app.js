@@ -15,11 +15,11 @@ const TILE = TI ? TI.convertFileSrc('tile', 'pdf') : '/tile';
 const $ = s => document.querySelector(s), B = document.body;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true, glass: true, clear: 70 }, store.get('cfg', {}));
+const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true, glass: true, clear: 70, fill: null, fa: 1, mine: [] }, store.get('cfg', {}));
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.18';
+const VERSION = '0.19';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 /** Сборка для проб: свои данные, метка в окне, без назначения программой по умолчанию. */
 const DEV = !!window.SPACE_DEV, NAME = DEV ? 'Space.pdf Dev' : 'Space.pdf';
@@ -351,7 +351,7 @@ function flat(a) {
 }
 const dstr = ops => ops.map(([o, n]) => o + n.map(v => +v.toFixed(2)).join(' ')).join('');
 const dashes = w => `${w * 3} ${w * 2.2}`;
-const pathTag = (a, x = '') => `<path d="${dstr(a.ops)}" fill="none" stroke="${esc(inkOf(a.c))}" stroke-width="${a.w}" stroke-linejoin="round" stroke-linecap="${a.dash ? 'butt' : 'round'}"${a.dash ? ` stroke-dasharray="${dashes(a.w)}"` : ''}${x}/>`;
+const pathTag = (a, x = '') => `<path d="${dstr(a.ops)}" fill="${a.f ? esc(inkOf(a.f)) : 'none'}"${a.f && a.fa < 1 ? ` fill-opacity="${a.fa}"` : ''} stroke="${esc(inkOf(a.c))}" stroke-width="${a.w}" stroke-linejoin="round" stroke-linecap="${a.dash ? 'butt' : 'round'}"${a.dash ? ` stroke-dasharray="${dashes(a.w)}"` : ''}${x}/>`;
 /** Бумага, которой рисуются страницы: в тёмной теме их можно оставить белыми, без инверсии. */
 const pap = () => cfg.paper === 'night' && cfg.keepw ? 'white' : cfg.paper;
 const inkOf = c => pap() === 'night' && c === '#17181a' ? '#eceded' : c;
@@ -388,7 +388,7 @@ function paint(n) {
   if (!n.nt.contains(document.activeElement) || document.activeElement === B) {
     n.nt.innerHTML = (solids.get(n.p.doc + ':' + n.p.index) || []).map((r, i) => `<button class="btn solid m3b" data-a="solid:${n.p.uid}:${i}" style="${n.p.rot ? 'left:50%;top:50%' : pc((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)}">${ic(D.cube)}${t.m3.open}</button>`).join('') + A.filter(a => a.k === 'note').map(a => `<button class="dot" data-note="${a.id}" style="${pc(a.x, a.y)};transform:scale(${Math.min(1, Math.max(.35, ppt() * .8)).toFixed(2)})" aria-label="${esc(t.tools.note)}" title="${esc(a.text)}">${ic('M6 9h12M6 14h8')}</button>` + (noteOpen === a.id ? `<div class="card g thick" style="${pc(a.x, a.y)};${a.x > w * .6 ? 'transform:translateX(-100%)' : ''}"><textarea rows="3" data-nt="${a.id}" placeholder="${esc(t.notePh)}">${esc(a.text)}</textarea><div style="display:flex;justify-content:space-between"><button data-nd="${a.id}" style="color:var(--soft);height:36px">${t.del}</button><button class="quiet" data-nk="1" style="height:36px;border-radius:18px;padding:0 14px">${t.done}</button></div></div>` : '')).join('')
       + (pgSel?.menu && pgSel.u === n.p.uid ? pagePop(n, pc) : '') + (pk ? picPop(pk, pc, doc.view ? ['copy', 'pic'] : ['lift', 'rot', 'copy', 'cut', 'pic']) : '') + (g && g.k === 'img' ? picPop(bounds(g), pc, ['rot', 'copy', 'cut', 'pic', 'del']) : '')
-      + (g && g.k !== 'img' ? `<button class="g thick t trash" data-del="1" style="${pc(bounds(g)[2], bounds(g)[1])}" aria-label="${t.del}" title="${t.del}">${ic(D.trash)}</button>` : '');
+      + (g && g.k !== 'img' ? `<div class="g thick inkbar" style="${pc(bounds(g)[2], bounds(g)[1])}">${['path', 'text', 'hl'].includes(g.k) ? `<button class="sw" data-pc="pl" data-hue="pl" aria-haspopup="dialog" aria-label="${t.hue.color}" title="${t.hue.color}"><i style="background:${g.k === 'hl' ? g.c : inkOf(g.c)};box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></i></button>` : ''}${g.k === 'path' && g.ops.at(-1)?.[0] === 'Z' ? fillBtn('pf', g.f, g.fa) : ''}<button class="t" data-del="1" aria-label="${t.del}" title="${t.del}">${ic(D.trash)}</button></div>` : '');
   }
   shade(n);
 }
@@ -619,6 +619,18 @@ function chrome() {
   bar(); counter(); ruler();
 }
 const GRIP = () => `<span class="grip" title="${t.grip}"><svg width="6" height="18" viewBox="0 0 6 18" fill="currentColor" aria-hidden="true"><circle cx="1.500" cy="3" r="1.300"/><circle cx="4.500" cy="3" r="1.300"/><circle cx="1.500" cy="9" r="1.300"/><circle cx="4.500" cy="9" r="1.300"/><circle cx="1.500" cy="15" r="1.300"/><circle cx="4.500" cy="15" r="1.300"/></svg></span>`;
+/** Свой цвет: радуга, пока выбран готовый, и сам цвет, когда выбран свой. */
+const ownBtn = c => `<button class="sw own" data-a="own" data-hue="own" aria-haspopup="dialog" aria-label="${t.hue.own}" title="${t.hue.own}"><i style="${c ? `background:${c};box-shadow:0 0 0 2.5px var(--ink),inset 0 0 0 1px rgba(0,0,0,.12)` : ''}"></i></button>`;
+const fillBtn = (k, c, a = 1) => `<button class="sw fil" ${k === 'fill' ? 'data-a="fill"' : `data-pc="${k}"`} data-hue="${k}" aria-haspopup="dialog" aria-label="${t.hue.fill}" title="${t.hue.fill}"><i class="${c ? '' : 'no'}"><b style="${c ? `background:${c};opacity:${a}` : ''}"></b></i></button>`;
+/** Цвет вне готовых запоминается, чтобы его можно было выбрать снова. */
+const mineAdd = c => { if (!c || SHADES.includes(c) || MARK.includes(c)) return; cfg.mine = [c, ...cfg.mine.filter(x => x !== c)].slice(0, 6); keep(); };
+/** Палитра для уже нарисованного: цвет линии, текста, выделения или заливка фигуры. */
+function recolor(k, el) {
+  const u = picked?.u, id = picked?.id, a = pages.find(p => p.uid === u)?.annots.find(a => a.id === id); if (!a) return;
+  const r = el.getBoundingClientRect(); el.blur(); // пока фокус в этой панельке, она не перерисовывается
+  hueOpen({ key: k, r, c: k === 'pf' ? a.f || null : a.c, none: k === 'pf', a: k === 'pf' ? a.fa ?? 1 : undefined, mine: cfg.mine, w: t.hue, done: mineAdd,
+    pick: (c, o) => edit(u, l => l.map(x => x.id !== id ? x : k === 'pf' ? { ...x, f: c, fa: o } : { ...x, c })) });
+}
 function bar() {
   if (S3) return solidBar();
   const pen = tool === 'pen', mk = tool === 'marker', tx = tool === 'text', sep = '<span class="sep"></span>';
@@ -628,6 +640,7 @@ function bar() {
     sub = `<div class="g bar sub">` + (pen ? D.sh.map((d, i) => tb('shape:' + i, d, t.shapes[i], !erase && cfg.shape === i ? 'on' : '')).join('') + sep : '')
       + (tx ? `${pick('ff', Object.keys(FONTS).map(k => [k, t.fonts[k]]), cfg.font, t.font)}` + tb('bold', D.bold, t.bold, cfg.bold ? 'lit' : '') + tb('ital', D.ital, t.ital, cfg.ital ? 'lit' : '') + sep : '')
       + cols.map(c => `<button class="sw" data-a="color:${c}" aria-label="${t.colors[c]}" title="${t.colors[c]}"><i style="background:${mk ? c : inkOf(c)};box-shadow:0 0 0 ${c === now ? '2.5px' : '0'} var(--ink),inset 0 0 0 1px rgba(0,0,0,.12)"></i></button>`).join('')
+      + ownBtn(cols.includes(now) ? null : now) + (pen && !erase && cfg.shape ? fillBtn('fill', cfg.fill, cfg.fa) : '')
       + (pen ? sep + D.ln.map((d, i) => tb('dash:' + i, d, t.lines[i], +cfg.dash === i ? 'lit' : '')).join('') + WID.map((w, i) => `<button class="t ${cfg.w === w ? 'lit' : ''}" data-a="width:${w}" aria-label="${t.sizes[i]}" title="${t.sizes[i]}"><span style="width:${5 + i * 5}px;height:${5 + i * 5}px;border-radius:9px;background:currentColor"></span></button>`).join('') : '')
       + (tx ? sep + `<label class="range">${t.textSize}<input id="fs" type="range" min="6" max="48" value="${cfg.size}"></label>` : sep + tb('erase', D.erase, t.eraser, erase ? 'on' : ''))
       + (pen && !erase && cfg.shape === 2 ? sep + `<label class="range">${t.radius}<input id="rad" type="range" min="0" max="60" value="${cfg.rad}"></label>` : '')
@@ -1036,7 +1049,10 @@ const under = e => {
 const local = (e, i) => { const r = scroll.getBoundingClientRect(); return [(e.clientX - r.left + scroll.scrollLeft - offX()) / ppt() - L.x[i], (e.clientY - r.top + scroll.scrollTop - padY()) / ppt() - L.y[i]]; };
 const segD = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, s = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0; return Math.hypot(p[0] - a[0] - s * dx, p[1] - a[1] - s * dy); };
 const inBox = (b, x, y, m = 0) => x >= b[0] - m && x <= b[2] + m && y >= b[1] - m && y <= b[3] + m;
-const touches = (a, x, y, m) => a.k === 'hl' ? a.rects.some(r => inBox(r, x, y, 1)) : a.k === 'path' ? inBox(bounds(a), x, y, m + a.w) && flat(a).some(l => l.some((q, i) => i && segD([x, y], l[i - 1], q) < m + a.w / 2)) : (a.k === 'text' || a.k === 'img' || a.k === 'edit') && inBox(bounds(a), x, y);
+/** Точка внутри залитой фигуры: считаем, сколько раз луч вправо пересёк контур. */
+const inside = (a, x, y) => flat(a).reduce((n, l) => { for (let i = 0, j = l.length - 1; i < l.length; j = i++) if (l[i][1] > y !== l[j][1] > y && x < (l[j][0] - l[i][0]) * (y - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) n++; return n; }, 0) % 2 === 1;
+const touches = (a, x, y, m) => a.k === 'hl' ? a.rects.some(r => inBox(r, x, y, 1)) : a.k === 'path' ? inBox(bounds(a), x, y, m + a.w) && (a.f && inside(a, x, y) || flat(a).some(l => l.some((q, i) => i && segD([x, y], l[i - 1], q) < m + a.w / 2))) : (a.k === 'text' || a.k === 'img' || a.k === 'edit') && inBox(bounds(a), x, y);
+const fillNow = () => cfg.shape && cfg.fill ? { f: cfg.fill, fa: cfg.fa } : {};
 function shapeOps(a, b) {
   const x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), w = x1 - x0, h = y1 - y0, K = .5523;
   if (cfg.shape === 1) { const cx = x0 + w / 2, cy = y0 + h / 2, kx = w / 2 * K, ky = h / 2 * K; return [['M', [x0, cy]], ['C', [x0, cy - ky, cx - kx, y0, cx, y0]], ['C', [cx + kx, y0, x1, cy - ky, x1, cy]], ['C', [x1, cy + ky, cx + kx, y1, cx, y1]], ['C', [cx - kx, y1, x0, cy + ky, x0, cy]], ['Z', []]]; }
@@ -1122,7 +1138,7 @@ scroll.addEventListener('pointermove', e => {
     const q = local(e, d.i), [w, h] = dims(d.n.p); q[0] = Math.max(0, Math.min(w, q[0])); q[1] = Math.max(0, Math.min(h, q[1]));
     if (cfg.shape === 0) { const l = d.pts.at(-1); if (Math.hypot(q[0] - l[0], q[1] - l[1]) * ppt() > 1.5) d.pts.push(q); d.ops = smooth(d.pts); }
     else { if (e.shiftKey) { const s = Math.max(Math.abs(q[0] - d.a[0]), Math.abs(q[1] - d.a[1])); q[0] = d.a[0] + s * Math.sign(q[0] - d.a[0]); q[1] = d.a[1] + s * Math.sign(q[1] - d.a[1]); } d.ops = shapeOps(d.a, q); d.far = Math.hypot(q[0] - d.a[0], q[1] - d.a[1]) * ppt() > 6; }
-    d.live ||= d.n.ov.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'g')); d.live.innerHTML = pathTag({ ops: d.ops, c: cfg.pen, w: cfg.w, dash: cfg.dash }); return;
+    d.live ||= d.n.ov.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'g')); d.live.innerHTML = pathTag({ ops: d.ops, c: cfg.pen, w: cfg.w, dash: cfg.dash, ...fillNow() }); return;
   }
   if (d.k === 'move' || d.k === 'scale') {
     const q = local(e, d.i); let a;
@@ -1152,7 +1168,7 @@ const up = e => {
   }
   if (d.k === 'pan') { bar(); return; }
   if (d.k === 'erase') { if (d.next !== pages) commit(d.next); return; }
-  if (d.k === 'draw') { d.live?.remove(); if (d.ops && (cfg.shape === 0 ? d.pts.length > 1 : d.far)) edit(d.n.p.uid, l => l.concat({ k: 'path', id: ++uid, c: cfg.pen, w: cfg.w, dash: cfg.dash, ops: d.ops })); return; }
+  if (d.k === 'draw') { d.live?.remove(); if (d.ops && (cfg.shape === 0 ? d.pts.length > 1 : d.far)) edit(d.n.p.uid, l => l.concat({ k: 'path', id: ++uid, c: cfg.pen, w: cfg.w, dash: cfg.dash, ops: d.ops, ...fillNow() })); return; }
   if (d.next?.wide) { const { wide, fit, id, k, ...b } = d.next, p = d.n.p; api('fit', { id: p.doc, index: p.index, b }).then(f => edit(p.uid, l => l.map(o => o.id === id ? { ...b, id, k, fit: f, rev: (b.rev || 0) + 1 } : o)), fail); return; }
   if (d.k === 'move' || d.k === 'scale') { if (d.next) edit(d.n.p.uid, l => l.map(o => o.id === d.next.id ? d.next : o)); return; }
   if (d.k === 'sel') {
@@ -1242,6 +1258,7 @@ sizer.addEventListener('click', e => {
   if (s.nk) { document.activeElement.blur(); noteOpen = null; repaint(); }
   if (s.nd) { const p = pages.find(p => p.annots.some(a => a.id === +s.nd)); noteOpen = null; document.activeElement.blur(); edit(p.uid, l => l.filter(a => a.id !== +s.nd)); }
   if (s.del) drop();
+  if (s.pc && hueWas !== s.pc) recolor(s.pc, b);
   if (s.pa) { document.activeElement?.blur(); pageDo(s.pa); }
 });
 /** Данные выделенной картинки: вставленной в программу или лежащей в самом документе. */
@@ -1346,6 +1363,8 @@ const hand = {
   do: k => { const e = $('#tl'); e.classList.add('shut'); document.activeElement?.blur(); e.addEventListener('pointerleave', () => e.classList.remove('shut'), { once: true }); act[k](); },
   bold: () => style({ b: cfg.bold = !cfg.bold }), ital: () => style({ i: cfg.ital = !cfg.ital }),
   cmd: () => show('cmd'), view: () => show(panel === 'view' ? null : 'view'), nav: () => show(panel === 'nav' ? null : 'nav'), shut: () => { if (modal && panel === 'box') { const m = modal; modal = null; if ($('#pw')) show(null); else m(null); } else show(null); }, zen: act.zen, back: act.back, undo: act.undo, open: act.open,
+  own: () => { if (hueWas === 'own') return; const mk = tool === 'marker'; hueOpen({ key: 'own', r: $('[data-hue=own]').getBoundingClientRect(), c: mk ? cfg.ink : cfg.pen, mine: cfg.mine, w: t.hue, done: mineAdd, pick: c => hand.color(c) }); },
+  fill: () => { if (hueWas === 'fill') return; hueOpen({ key: 'fill', r: $('[data-hue=fill]').getBoundingClientRect(), c: cfg.fill, none: true, a: cfg.fa, mine: cfg.mine, w: t.hue, done: mineAdd, pick: (c, a) => { cfg.fill = c; cfg.fa = a; keep(); bar(); } }); },
   min: () => win('min'), max: () => win('max'), quit, tool: setTool, shape: v => { cfg.shape = +v; erase = false; keep(); bar(); }, color: c => { if (tool === 'marker') cfg.ink = c; else cfg.pen = c; erase = false; keep(); bar(); if (typeNow?.block) typeNow.set({ c }); else if (typeNow) { typeNow.a.c = c; typeNow.a.dirty = true; typeNow.fit(); } },
   dash: v => { cfg.dash = !!+v; keep(); bar(); }, width: v => { cfg.w = +v; keep(); bar(); }, sides: v => { cfg.sides = Math.max(3, Math.min(12, cfg.sides + +v)); keep(); bar(); }, erase: () => { erase = !erase; bar(); },
   solid: v => { const [u, i] = v.split(':'); openSolid(u, i); }, s3close: leave3, s3view: k => S3.v.view(k), s3fit: () => S3.v.fit(),
@@ -1368,7 +1387,7 @@ const hand = {
 document.addEventListener('mousedown', e => { if (typeNow && e.target.closest('#barwrap') && !e.target.closest('input,select')) e.preventDefault(); });
 /** Шрифт, жирность и курсив меняются и у текста, который сейчас набирают. */
 function style(o) { keep(); if (typeNow?.block) typeNow.set(o); else if (typeNow) { Object.assign(typeNow.a, o, { dirty: true }); typeNow.fit(); } bar(); }
-document.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || !b.dataset.a) return; const [k, ...v] = b.dataset.a.split(':'); if (typeNow?.block && !['color', 'bold', 'ital', 'toast'].includes(k)) await finish(); hand[k]?.(v.join(':')); });
+document.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || !b.dataset.a) return; const [k, ...v] = b.dataset.a.split(':'); if (typeNow?.block && !['color', 'own', 'bold', 'ital', 'toast'].includes(k)) await finish(); hand[k]?.(v.join(':')); });
 document.addEventListener('input', e => {
   const v = e.target.value;
   switch (e.target.id) {

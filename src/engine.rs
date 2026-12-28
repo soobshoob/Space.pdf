@@ -58,7 +58,7 @@ unsafe impl Send for Engine {}
 #[serde(tag = "k", rename_all = "lowercase")]
 pub enum Annot {
     Hl { c: String, rects: Vec<[f64; 4]>, #[serde(default)] note: String },
-    Path { c: String, w: f64, #[serde(default)] dash: bool, ops: Vec<(String, Vec<f64>)> },
+    Path { c: String, w: f64, #[serde(default)] dash: bool, ops: Vec<(String, Vec<f64>)>, #[serde(default)] f: Option<String>, #[serde(default)] fa: Option<f64> },
     Note { x: f64, y: f64, text: String },
     Text { x: f64, y: f64, size: f64, c: String, text: String, #[serde(default)] font: String, #[serde(default)] b: bool, #[serde(default)] i: bool },
     /// Правка текста, который уже был в документе: изменившиеся строки закрываются, на их место ложатся новые.
@@ -798,7 +798,7 @@ impl Engine {
                 if !note.is_empty() { (f.FPDFAnnot_SetStringValue)(x, c"Contents".as_ptr(), wide(note).as_ptr()); }
                 (f.FPDFPage_CloseAnnot)(x);
             }
-            Annot::Path { c, w, dash, ops } => {
+            Annot::Path { c, w, dash, ops, f: fill, fa } => {
                 let pts: Vec<_> = ops.iter().flat_map(|o| o.1.chunks_exact(2).map(|p| (p[0], p[1])).collect::<Vec<_>>()).collect();
                 if pts.is_empty() { return Ok(()); }
                 let x = new(STAMP, around(&pts, w / 2.0 + 1.0))?;
@@ -807,7 +807,8 @@ impl Engine {
                 let flush = |o: P| {
                     if o.is_null() { return; }
                     let (r, g, b) = rgb(c);
-                    (f.FPDFPath_SetDrawMode)(o, 0, 1);
+                    (f.FPDFPath_SetDrawMode)(o, if fill.is_some() { 2 } else { 0 }, 1);
+                    if let Some(k) = fill { let (r, g, b) = rgb(k); (f.FPDFPageObj_SetFillColor)(o, r, g, b, (fa.unwrap_or(1.0).clamp(0.0, 1.0) * 255.0).round() as u32); }
                     (f.FPDFPageObj_SetStrokeColor)(o, r, g, b, 255);
                     (f.FPDFPageObj_SetStrokeWidth)(o, *w as f32);
                     (f.FPDFPageObj_SetLineJoin)(o, 1);
