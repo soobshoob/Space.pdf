@@ -289,6 +289,7 @@ const glassOn = () => !!(cfg.glass && wall.mons);
 /** Яркость берётся от тона, цвет от обоев, сверху тонкий слой самого тона. */
 function wallTint() {
   if (!glassOn()) return;
+  B.style.setProperty('--ta', (.8 - .4 * cfg.clear / 100).toFixed(3)); // тем же ползунком и раскрывающиеся панели
   const T = { white: [246, 247, 249], grey: [226, 228, 232], night: [28, 29, 33] }[cfg.paper] || [246, 247, 249], t = cfg.clear / 100, to = .66 - .3 * t, lo = .8 - .3 * t, lum = (r, g, b) => .3 * r + .59 * g + .11 * b, tl = lum(...T), sat = cfg.paper === 'night' ? .45 : .85; // в темноте цвет звучит громче
   for (const m of wall.mons) { if (!m.px) continue; const o = new ImageData(m.px.width, m.px.height), a = m.px.data, d = o.data;
     for (let i = 0; i < a.length; i += 4) { const q = tl - lum(a[i], a[i + 1], a[i + 2]); let c = [tl + (a[i] + q - tl) * sat, tl + (a[i + 1] + q - tl) * sat, tl + (a[i + 2] + q - tl) * sat]; const n = Math.min(...c), x = Math.max(...c); if (n < 0) c = c.map(v => tl + (v - tl) * tl / (tl - n)); if (x > 255) c = c.map(v => tl + (v - tl) * (255 - tl) / (x - tl)); for (let j = 0; j < 3; j++) { const s = a[i + j] + (c[j] - a[i + j]) * lo; d[i + j] = s + (T[j] - s) * to; } d[i + 3] = 255; }

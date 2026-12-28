@@ -62,7 +62,8 @@ addEventListener('pointerover', e => {
   if (el.title) { el.dataset.hint = el.title; if (!el.hasAttribute('aria-label')) el.setAttribute('aria-description', el.title); }
   el.removeAttribute('title'); const text = el.dataset.hint; if (!text || dropNow) return; hintEl = el;
   hintT = setTimeout(() => {
-    if (hintEl !== el || !el.isConnected) return; let h = document.getElementById('hint'); if (!h) { h = document.createElement('div'); h.id = 'hint'; h.setAttribute('aria-hidden', 'true'); document.body.append(h); }
+    if (hintEl !== el || !el.isConnected || el.dataset.a === 'view' && document.querySelector('#panel .view')) return; // панель уже открыта, подсказка легла бы на неё
+    let h = document.getElementById('hint'); if (!h) { h = document.createElement('div'); h.id = 'hint'; h.setAttribute('aria-hidden', 'true'); document.body.append(h); }
     h.textContent = text; h.className = 'g thick'; const r = el.getBoundingClientRect(), w = h.offsetWidth, hh = h.offsetHeight, m = 8;
     // У вертикальной панели подсказка встаёт сбоку, иначе она закрывает соседние кнопки.
     const side = el.closest('.vert #barwrap'), left = r.left < innerWidth / 2;

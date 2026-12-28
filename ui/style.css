@@ -267,7 +267,7 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 /* Стеклянный фон: тон и прозрачность из Space.desk */
 #wall{position:fixed;inset:0;z-index:-1;overflow:hidden;display:none;pointer-events:none}.glass #wall{display:block}
 #wall canvas{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
-.glass{--fill:rgba(249,249,250,.68);--sat:1.25;--soft:#4b4f55}.glass.night{--fill:rgba(32,33,37,.66);--soft:#c2c5ca;--rim:rgba(0,0,0,.4);--hi:rgba(255,255,255,.14)}
+.glass{--fill:rgba(249,249,250,.68);--thick:rgba(250,250,251,var(--ta,.52));--through:blur(26px) saturate(1.5) brightness(1.08);--sat:1.25;--soft:#4b4f55}.glass.night{--fill:rgba(32,33,37,.66);--thick:rgba(58,60,66,var(--ta,.52));--through:blur(26px) saturate(1.5) brightness(.42);--soft:#c2c5ca;--rim:rgba(0,0,0,.4);--hi:rgba(255,255,255,.14)}
 .glass:not(.split):not(.nodoc) #sheet{display:block;background:var(--paper);box-shadow:0 0 0 .75px rgba(20,22,26,.07),0 16px 50px -22px rgba(0,0,0,.4)}.glass.keepw:not(.split) #sheet{background:#fff}
 .glass.inlib #wall{z-index:8}.glass .lib:not(.home){background:none}
 
@@ -307,3 +307,5 @@ input[type=checkbox]{appearance:none;flex:none;margin:0;width:42px;height:24px;b
 .dev .logo svg{fill:#e2701f}.dev .night .logo svg{fill:#ff9d4d}
 .lib>.logo em{display:none}
 #panel>.ovl{inset:0;z-index:9}.ovl>*{position:fixed;z-index:8}
+/* Раскрывающиеся панели в теме Liquid Glass прозрачны одинаково везде. Сильное размытие и поправка яркости держат текст читаемым и над белой страницей, и над тёмной полкой. */
+.glass .g.thick,.glass .menu::before,.glass #tl:hover .pill,.glass #tl:has(.mi:focus-within) .pill{backdrop-filter:var(--through)!important}.glass .lib.g.thick{backdrop-filter:none!important}
