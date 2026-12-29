@@ -27,7 +27,7 @@ input,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:t
 .i{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
 .t{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;flex:none;transition:background .18s}
 .t:hover,.row:hover{background:var(--press)}.t.on{background:var(--ink);color:var(--paper)}.t.lit{background:var(--press)}
-.pill{height:40px;border-radius:20px;padding:0 16px;display:flex;align-items:center;gap:8px}
+.pill{height:40px;border-radius:20px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px}
 .solid{background:var(--ink);color:var(--paper);font-weight:500}.quiet{background:var(--press)}
 .btn{height:44px;border-radius:22px;padding:0 18px}
 .sep{background:var(--line);width:1px;height:22px;margin:0 5px;flex:none}
