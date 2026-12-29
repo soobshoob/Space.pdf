@@ -5,9 +5,11 @@
   </picture>
 </p>
 
+<p align="center"><b>English</b> &nbsp;|&nbsp; <a href="README.uk.md">Українська</a></p>
+
 A fast PDF editor for Windows. Pages lie on one continuous canvas over blurred glass made from your wallpaper, the glass panels can be hidden, and recent files stand on shelves as office binders. It also shows Word, Excel and PowerPoint files.
 
-[Українською](README.uk.md) | [Download](https://github.com/soobshoob/Space.pdf/releases/latest) | [License](LICENSE.md)
+[Download](https://github.com/soobshoob/Space.pdf/releases/latest) | [License](LICENSE.md)
 
 I believe software is becoming personal: you say what you need, and AI makes it. Space.pdf was made that way, AI did the development. I share it here without advertising and without a price. Use it and change it freely. Do not sell it or pass it off as your own.
 
@@ -61,7 +63,7 @@ Download `Space.pdf-<version>-portable.zip`, unpack the whole folder and run `sp
 
 **First settings**
 
-- **Language, theme, program icon:** the button with sliders at the top right. The icon can be colour or black and white.
+- **Language, theme, program icon:** the button with sliders at the top right. The icon can be color or black and white.
 - **Open all PDFs in Space.pdf:** open the command palette (Ctrl Shift P), run **Open PDF files with Space.pdf**. In the Windows page that opens, click the row under `.pdf`, choose Space.pdf and confirm.
 - **All commands:** Ctrl Shift P. Type what you need, in English or Ukrainian.
 
@@ -80,7 +82,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 makensis setup.nsi
 ```
 
-The core is Rust on top of [PDFium](https://pdfium.googlesource.com/pdfium/), the window is [Tauri 2](https://tauri.app), the interface is plain JavaScript. How the parts fit together is described in [docs/architecture.md](docs/architecture.md) (in Russian).
+The core is Rust on top of [PDFium](https://pdfium.googlesource.com/pdfium/), the window is [Tauri 2](https://tauri.app), the interface is plain JavaScript. How the parts fit together is described in [docs/architecture.md](docs/architecture.md).
 
 Icons and logos are laid out by `python3 gen/logo.py`, the list of third-party licenses by `python3 gen/licenses.py`.
 

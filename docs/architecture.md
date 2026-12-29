@@ -1,52 +1,52 @@
-# Устройство Space.pdf
+# How Space.pdf is built
 
-Ядро на Rust (`src/engine.rs`) поверх PDFium, окно на Tauri 2 (`src/main.rs`), интерфейс без фреймворков (`ui/`).
-Интерфейс общается с ядром через одну команду `call(cmd, args)` и картинки страниц по адресу `pdf://…/tile`,
-поэтому его можно заменить нативным, не трогая ядро.
+The core is Rust (`src/engine.rs`) on top of PDFium, the window is Tauri 2 (`src/main.rs`), the interface uses no framework (`ui/`).
+The interface talks to the core through one command, `call(cmd, args)`, and gets page images from the address `pdf://…/tile`,
+so it could be replaced with a native one without touching the core.
 
-Собрать в Windows: установить Rust и Visual Studio Build Tools (C++), затем в этой папке `cargo build --release`. Рядом с `space-pdf.exe` положить `lib/win/pdfium.dll`.
-Проверка в браузере (Linux): `cargo run --release --no-default-features --features devserver`, адрес http://127.0.0.1:8899
-Замер скорости: `cargo run --release --no-default-features --bin bench -- файл.pdf`
+To build on Windows, install Rust and Visual Studio Build Tools (C++), then run `cargo build --release` in this folder. Put `lib/win/pdfium.dll` next to `space-pdf.exe`.
+To check in a browser (Linux): `cargo run --release --no-default-features --features devserver`, address http://127.0.0.1:8899
+To measure speed: `cargo run --release --no-default-features --bin bench -- file.pdf`
 
-Как хранятся правки: страницы и пометки держит интерфейс, исходный файл не меняется до сохранения.
-При сохранении правки ложатся на свежую копию файла, затем копия заменяет оригинал.
-Пометки записываются обычными аннотациями PDF и видны в других программах.
+How edits are kept: pages and marks live in the interface, the original file does not change until you save.
+On saving, the edits are applied to a fresh copy of the file, then the copy replaces the original.
+Marks are written as ordinary PDF annotations and are visible in other programs.
 
-Сборка для Windows из Linux (так собираются выпуски): `cargo build --release --target x86_64-pc-windows-gnu --config 'target.x86_64-pc-windows-gnu.linker="x86_64-w64-mingw32-gcc"'`, затем `makensis setup.nsi`.
+Windows build from Linux (this is how releases are made): `cargo build --release --target x86_64-pc-windows-gnu --config 'target.x86_64-pc-windows-gnu.linker="x86_64-w64-mingw32-gcc"'`, then `makensis setup.nsi`.
 
-## Правка текста блоком
+## Editing text as a block
 
-`src/engine/block.rs` находит абзац под курсором (`block`), раскладывает изменённый текст по строкам (`fit`) и создаёт новые текстовые объекты. Закрываются и рисуются заново только изменившиеся строки. Шрифт берётся из документа, если в нём есть нужные буквы, затем такой же шрифт системы, затем вшитый.
+`src/engine/block.rs` finds the paragraph under the cursor (`block`), lays the changed text out in lines (`fit`) and creates new text objects. Only the lines that changed are covered and drawn again. The font comes from the document if it has the needed letters, then the same font from the system, then the built-in one.
 
-## Тема Liquid Glass
+## Liquid Glass theme
 
-`src/wall.rs` отдаёт обои каждого монитора маленькой размытой картинкой. Яркость и тон накладывает `ui/app.js` (раздел «стеклянный фон»), картинка неподвижна относительно экрана. Для проверки в Linux путь к картинке задаёт переменная `SPACE_WALL`.
+`src/wall.rs` returns the wallpaper of each monitor as a small blurred image. Brightness and tone are applied by `ui/app.js` (the glass background section), and the image stays still relative to the screen. To check on Linux, set the path to an image in the `SPACE_WALL` variable.
 
 ## 3D PDF
 
-`src/solid.rs` достаёт модель из аннотации страницы (PDFium её не отдаёт, файл читает `lopdf`). `src/prc.rs` разбирает PRC по ISO 14739-1: дерево сборки, места деталей, цвета, сетку и рёбра. Точная геометрия не читается. Интерфейс получает готовые массивы по адресу плитки с параметром `m3`.
+`src/solid.rs` takes the model out of the page annotation (PDFium does not expose it, so the file is read with `lopdf`). `src/prc.rs` parses PRC by ISO 14739-1: the assembly tree, part positions, colors, mesh and edges. Exact geometry is not read. The interface gets ready arrays from the tile address with the `m3` parameter.
 
-`ui/solid.js` рисует модель на WebGL2 без сторонних библиотек. Срез закрывается через буфер трафарета, его контур считается по треугольникам, и к нему тоже притягивается линейка.
+`ui/solid.js` draws the model with WebGL2, without third-party libraries. The section is capped through the stencil buffer, its outline is computed from the triangles, and the ruler snaps to it too.
 
-## Файлы Office
+## Office files
 
-`src/office.rs` определяет вид файла и готовит PDF для просмотра. Современные форматы рисует сама программа, старые и «Точный вид» готовит Microsoft Office через COM или LibreOffice. Если свой показ сорвался, программа тоже обращается к Office. Результат кэшируется по пути, размеру и времени изменения файла. Интерфейс получает поле `view` и отключает правки.
+`src/office.rs` detects the kind of file and prepares a PDF for viewing. Modern formats are drawn by the program itself; old ones and Exact view are prepared by Microsoft Office through COM or by LibreOffice. If the program's own view fails, it also turns to Office. The result is cached by path, size, modification time and interface language. The interface gets the `view` field and turns editing off.
 
-У Word, Excel и PowerPoint отдельные очереди. Программа остаётся запущенной три минуты после последнего файла, зависшая закрывается через 45 секунд. Время каждой стадии пишется в `%LOCALAPPDATA%\Space-pdf-view\log.txt`.
+Word, Excel and PowerPoint have separate queues. The Office program stays running for three minutes after the last file; if it hangs, it is closed after 45 seconds. The time of each stage is written to `%LOCALAPPDATA%\Space-pdf-view\log.txt`.
 
-| Модуль | Что делает |
+| Module | What it does |
 |---|---|
-| `xml.rs` | разбор частей файла и связей между ними |
-| `paint.rs` | холст PDF: шрифты системы, пути, рисунки, ссылки, оглавление |
-| `text.rs` | разбивка на строки, табуляция, выравнивание со сжатием пробелов как в Word |
-| `math.rs` | формулы OMML по таблице MATH шрифта |
-| `shapes.rs`, `emf.rs`, `chart.rs` | фигуры DrawingML, рисунки EMF и WMF, диаграммы |
-| `sheet.rs`, `word.rs`, `pptx.rs` | таблицы, документы, презентации |
+| `xml.rs` | parses the parts of a file and the links between them |
+| `paint.rs` | the PDF canvas: system fonts, paths, pictures, links, outline |
+| `text.rs` | line breaking, tabs, justification with spaces squeezed as in Word |
+| `math.rs` | OMML formulas, using the MATH table of the font |
+| `shapes.rs`, `emf.rs`, `chart.rs` | DrawingML shapes, EMF and WMF pictures, charts |
+| `sheet.rs`, `word.rs`, `pptx.rs` | workbooks, documents, presentations |
 
-Все они выдают обычный PDF, поэтому поиск, печать и сохранение работают одинаково. Проверка отдельно от программы: `cargo run --release --no-default-features --bin render -- папка файл.docx`.
+All of them produce an ordinary PDF, so search, printing and saving work the same way. To check apart from the program: `cargo run --release --no-default-features --bin render -- folder file.docx`.
 
-Если в документе Word сохранил места переноса страниц (`lastRenderedPageBreak`), показ их учитывает.
+If Word saved the places of page breaks in the document (`lastRenderedPageBreak`), the view follows them.
 
-## Экспорт в Word
+## Export to Word
 
-`Engine::raw` отдаёт страницу по частям (символы, линии, заливки, рисунки), `src/docx.rs` собирает из них абзацы, таблицы и колонтитулы и пишет DOCX. Замок ядра берётся на одну страницу. Ход работы хранит `src/progress.rs`.
+`Engine::raw` returns a page in parts (characters, lines, fills, pictures); `src/docx.rs` assembles paragraphs, tables and headers and footers from them and writes DOCX. The core is locked for one page at a time. Progress is kept by `src/progress.rs`.

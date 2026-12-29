@@ -19,7 +19,7 @@ const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper:
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.21';
+const VERSION = '0.22';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 /** Сборка для проб: свои данные, метка в окне, без назначения программой по умолчанию. */
 const DEV = !!window.SPACE_DEV, NAME = DEV ? 'Space.pdf Dev' : 'Space.pdf';
@@ -693,7 +693,7 @@ function show(k, html = '') {
   if (k === 'nav') P.innerHTML = back + `<div class="g thick side"><header><label class="go">${ic(D.goto)}<input id="pn" inputmode="numeric" placeholder="${t.goPh}, 1–${pages.length}" aria-label="${t.goPh}" autocomplete="off"></label><div class="tabs"><button data-a="tab:pages" class="${tab === 'pages' ? 'on' : 'quiet'}">${t.pages}</button><button data-a="tab:contents" class="${tab === 'contents' ? 'on' : 'quiet'}">${t.contents}</button></div></header><div class="list scr" id="list"></div></div>`;
   if (k === 'view') put(back + (S3 || over ? view3Html() : viewHtml()));
   if (k === 'cmd') put(back + `<div class="g thick palette"><label>${ic(D.find)}<input id="cmd" placeholder="${t.cmdPh}" aria-label="${t.cmdPh}" autocomplete="off" spellcheck="false" value="${esc(html)}"></label><div class="list scr" id="cl"></div></div>`);
-  if (k === 'find') P.innerHTML = `<div class="g thick find"><input id="fq" placeholder="${t.findPh}" aria-label="${t.findPh}" autocomplete="off" value="${esc(hits.q)}"><span id="fn"></span>${tb('hit:-1', D.up, t.less)}${tb('hit:1', D.down, t.more)}${tb('shut', D.x, t.close)}</div>`;
+  if (k === 'find') P.innerHTML = `<div class="g thick find"><input id="fq" placeholder="${t.findPh}" aria-label="${t.findPh}" autocomplete="off" value="${esc(hits.q)}"><span id="fn"></span>${tb('hit:-1', D.up, t.prev)}${tb('hit:1', D.down, t.next)}${tb('shut', D.x, t.close)}</div>`;
   if (k === 'box') put(back + `<div class="g thick box">${html}</div>`);
   if (k === 'nav') { navList(); $('#list').onscroll = () => navList(); const s = tab === 'pages' ? cur * 150 - 120 : 0; $('#list').scrollTop = s; }
   if (k === 'cmd') { ci = 0; cmdList(); }
@@ -844,7 +844,7 @@ function cmdList() {
     if (!q || [T.uk.c[k], T.en.c[k], T.uk.g[g], T.en.g[g], x].join(' ').toLowerCase().includes(q)) add(t.g[g], d, label(k), hint || tick(k), () => { show(null); act[k](); });
   }
   // Слово, которого нет среди команд, скорее всего ищут в самом документе.
-  if (doc && !S3 && q.length > 1 && !go) add(t.c.find, D.find, t.inDoc + ' «' + raw + '»', cl.length ? '' : 'Enter', () => { show('find'); const f = $('#fq'); f.value = raw; f.dispatchEvent(new Event('input', { bubbles: true })); });
+  if (doc && !S3 && q.length > 1 && !go) add(t.c.find, D.find, t.inDoc + (cfg.lang === 'en' ? ' “' + raw + '”' : ' «' + raw + '»'), cl.length ? '' : 'Enter', () => { show('find'); const f = $('#fq'); f.value = raw; f.dispatchEvent(new Event('input', { bubbles: true })); });
   ci = Math.min(ci, Math.max(0, cl.length - 1));
   $('#cl').innerHTML = cl.length ? groups.map(g => `<small>${g.g}</small>${g.h}`).join('') : `<div class="empty">${t.noCmd}</div>`;
   $('#cl .sel')?.scrollIntoView({ block: 'nearest' });
@@ -902,13 +902,13 @@ let openN = 0;
 async function open(path, password) {
   const n = ++openN;
   // Если за время подготовки открыли другой файл, первый уже не нужен.
-  try { const r = await (kindName(path) === 'pdf' ? api('open', { path, password }) : track('open', { path }, path.split(/[\\/]/).pop())); if (n === openN) shown(r, password); else api('close', { id: r.id }); } catch (e) { if (e === 'cancel') { if (n === openN && !doc) show(null); } else if (n === openN) broken(e, path, password); }
+  try { const r = await (kindName(path) === 'pdf' ? api('open', { path, password, lang: cfg.lang }) : track('open', { path, lang: cfg.lang }, path.split(/[\\/]/).pop())); if (n === openN) shown(r, password); else api('close', { id: r.id }); } catch (e) { if (e === 'cancel') { if (n === openN && !doc) show(null); } else if (n === openN) broken(e, path, password); }
 }
 /** Тот же файл, подготовленный самим Office, и обратно. Место в документе сохраняется. */
 async function exact() {
   const d = doc, n = ++openN, i = cur, h = pages.length > i ? dims(pages[i])[1] : 1, f = (cam().y - L.y[i]) / h, z = Z, x = cam().x;
   try {
-    const r = await track('open', { path: d.path, exact: !!d.own }, d.name); if (n !== openN || doc !== d) return api('close', { id: r.id });
+    const r = await track('open', { path: d.path, exact: !!d.own, lang: cfg.lang }, d.name); if (n !== openN || doc !== d) return api('close', { id: r.id });
     shown(r); const k = Math.min(i, pages.length - 1); calm = -1; setCam({ x, y: L.y[k] + f * dims(pages[k])[1], z });
   } catch (e) { if (e !== 'cancel' && n === openN) fail(e); }
 }
@@ -966,7 +966,7 @@ async function save(as) {
   } catch (e) { fail(e); return false; }
 }
 async function merge(list) {
-  let add = []; for (const path of list) try { add = add.concat(load(await api('open', { path }))); } catch (e) { fail(e); }
+  let add = []; for (const path of list) try { add = add.concat(load(await api('open', { path, lang: cfg.lang }))); } catch (e) { fail(e); }
   if (add.length) { const at = pages.length; commit(pages.concat(add)); say(t.merged); goTo(at); }
 }
 const safe = () => dirty() ? new Promise(ok => {

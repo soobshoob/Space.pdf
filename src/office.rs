@@ -23,7 +23,7 @@ fn slot(p: &Path, to: &str, own: bool) -> Result<PathBuf, String> {
     let m = std::fs::metadata(p).map_err(|e| e.to_string())?;
     let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
     let mut h: u64 = 0xcbf29ce484222325;
-    for b in format!("{}|{}|{t}|{}", p.display(), m.len(), if own { concat!("own", env!("CARGO_PKG_VERSION")) } else if kind(p) == Some("sheet") { "sheet2" } else { "office1" }).bytes() { h = (h ^ b as u64).wrapping_mul(0x100000001b3) }
+    for b in format!("{}|{}|{t}|{}|{}", p.display(), m.len(), if crate::en() { "en" } else { "uk" }, if own { concat!("own", env!("CARGO_PKG_VERSION")) } else if kind(p) == Some("sheet") { "sheet2" } else { "office1" }).bytes() { h = (h ^ b as u64).wrapping_mul(0x100000001b3) }
     let dir = cache(); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join(format!("{h:016x}.{to}")))
 }

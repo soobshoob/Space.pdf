@@ -63,7 +63,7 @@ Section
   RMDir "$1"
   Delete "$SMPROGRAMS\PDF Editor.lnk"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Space.pdf"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.21.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.22.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\space-pdf.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"

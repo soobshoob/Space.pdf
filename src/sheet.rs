@@ -178,14 +178,14 @@ fn civil(serial: f64, d1904: bool) -> (i64, u32, u32, u32) {
     let days = if days < 60 { days + 1 } else { days };
     let z = days - 25569 + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153;
     let (d, m) = ((doy - (153 * mp + 2) / 5 + 1) as u32, if mp < 10 { mp + 3 } else { mp - 9 } as u32);
-    (yoe + era * 400 + (m <= 2) as i64, m, d, (z + 3).rem_euclid(7) as u32)
+    (yoe + era * 400 + (m <= 2) as i64, m, d, (z + 2).rem_euclid(7) as u32)
 }
 fn general(v: f64) -> String {
     if v == 0.0 { return "0".into() }
-    if v.abs() >= 1e11 || v.abs() < 1e-9 { let s = format!("{:.5E}", v); let (m, e) = s.split_once('E').unwrap(); let e: i32 = e.parse().unwrap_or(0); return format!("{}E{}{:02}", m.trim_end_matches('0').trim_end_matches('.'), if e < 0 { '-' } else { '+' }, e.abs()) }
-    let int = (v.abs().log10().floor() as i32 + 1).max(1); let s = format!("{:.*}", (10 - int).max(0) as usize, v); if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').replace('.', ",") } else { s }
+    if v.abs() >= 1e11 || v.abs() < 1e-9 { let s = format!("{:.5E}", v); let (m, e) = s.split_once('E').unwrap(); let e: i32 = e.parse().unwrap_or(0); return format!("{}E{}{:02}", crate::dec(m.trim_end_matches('0').trim_end_matches('.').into()), if e < 0 { '-' } else { '+' }, e.abs()) }
+    let int = (v.abs().log10().floor() as i32 + 1).max(1); let s = format!("{:.*}", (10 - int).max(0) as usize, v); if s.contains('.') { crate::dec(s.trim_end_matches('0').trim_end_matches('.').into()) } else { s }
 }
-fn group(s: &str) -> String { let mut o = String::new(); for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { o.push('\u{a0}') } o.push(c) } o }
+fn group(s: &str) -> String { let mut o = String::new(); for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { o.push(if crate::en() { ',' } else { '\u{a0}' }) } o.push(c) } o }
 /// Делит формат на части и убирает служебное: цвета, условия, пробелы под скобку.
 fn format_value(v: f64, code: &str, d1904: bool) -> String {
     let mut parts = vec![String::new()]; let (mut q, mut esc) = (false, false);
@@ -207,16 +207,18 @@ fn format_value(v: f64, code: &str, d1904: bool) -> String {
         let ap = plain.contains("am/pm") || plain.contains("a/p"); let sec = (v.rem_euclid(1.0) * 86400.0).round(); let (day, sec) = if sec >= 86400.0 { (v.floor() + 1.0, 0.0) } else { (v.floor(), sec) };
         let (y, mo, d, wd) = civil(day, d1904); let (h, mi, s) = ((sec / 3600.0) as u32, (sec / 60.0) as u32 % 60, sec as u32 % 60);
         const MO: [&str; 12] = ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"]; const WD: [&str; 7] = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
+        const MOE: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]; const WDE: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+        let word = |uk: &str, en: &str, n: usize| if !crate::en() { uk.to_string() } else if n > 3 { en.to_string() } else { en[..3].to_string() };
         let mut o = String::new(); let mut i = 0; let mut last = ' ';
         while i < tok.len() { match &tok[i] {
             T::Lit(s) => { o.push_str(s); i += 1 }
             T::Elapsed(c) => { let t = (v * 86400.0).round() as i64; o.push_str(&match c { 'h' => t / 3600, 'm' => t / 60, _ => t }.to_string()); last = *c; i += 1 }
             T::Ch(c) => { let c = c.to_ascii_lowercase(); let mut n = 0; while i + n < tok.len() && matches!(&tok[i + n], T::Ch(x) if x.to_ascii_lowercase() == c) { n += 1 }
                 let next_s = tok[i + n..].iter().find_map(|t| if let T::Ch(x) = t { let x = x.to_ascii_lowercase(); if "ymdhs".contains(x) { Some(x) } else { None } } else { None }) == Some('s');
-                match c { 'y' => o.push_str(&if n > 2 { format!("{y:04}") } else { format!("{:02}", y % 100) }), 'd' => { if n > 2 { o.push_str(WD[wd as usize % 7]) } else { o.push_str(&format!("{d:0w$}", w = n)) } last = 'd' }
+                match c { 'y' => o.push_str(&if n > 2 { format!("{y:04}") } else { format!("{:02}", y % 100) }), 'd' => { if n > 2 { o.push_str(&word(WD[wd as usize % 7], WDE[wd as usize % 7], n)) } else { o.push_str(&format!("{d:0w$}", w = n)) } last = 'd' }
                     'h' => { let h = if ap { (h + 11) % 12 + 1 } else { h }; o.push_str(&format!("{h:0w$}", w = n.min(2))); last = 'h' } 's' => { o.push_str(&format!("{s:0w$}", w = n.min(2))); last = 's' }
                     'm' if last == 'h' || next_s => { o.push_str(&format!("{mi:0w$}", w = n.min(2))); last = 'x' }
-                    'm' => { o.push_str(&if n > 2 { MO[mo as usize - 1].to_string() } else { format!("{mo:0w$}", w = n) }); last = 'm' }
+                    'm' => { o.push_str(&if n > 2 { word(MO[mo as usize - 1], MOE[mo as usize - 1], n) } else { format!("{mo:0w$}", w = n) }); last = 'm' }
                     'a' => { o.push_str(if h < 12 { "AM" } else { "PM" }); let rest = &plain; n = if rest.contains("am/pm") { 5 } else { 3 } } '@' => {} c => for _ in 0..n { o.push(c) } }
                 i += n } } }
         return o;
@@ -228,7 +230,7 @@ fn format_value(v: f64, code: &str, d1904: bool) -> String {
     let (mx, mn) = (fp.chars().filter(|c| "0#?".contains(*c)).count(), fp.chars().filter(|c| *c == '0').count()); let sep = ip.trim_end_matches(',').contains(',');
     let body = if exp { let e = if x == 0.0 { 0 } else { x.log10().floor() as i32 }; format!("{:.*}E{}{:02}", mx, x / 10f64.powi(e), if e < 0 { '-' } else { '+' }, e.abs()) } else {
         let s = format!("{:.*}", mx, (x * 10f64.powi(mx as i32)).round() / 10f64.powi(mx as i32)); let (a, b) = s.split_once('.').unwrap_or((&s, "")); let need = ip.matches('0').count(); let mut a = a.to_string(); if need == 0 && a == "0" && mx > 0 { a.clear() } while a.len() < need { a.insert(0, '0') }
-        let mut b = b.to_string(); while b.len() > mn && b.ends_with('0') { b.pop(); } format!("{}{}{}", if sep { group(&a) } else { a }, if b.is_empty() { "" } else { "," }, b) };
+        let mut b = b.to_string(); while b.len() > mn && b.ends_with('0') { b.pop(); } format!("{}{}{}", if sep { group(&a) } else { a }, if b.is_empty() { "" } else if crate::en() { "." } else { "," }, b) };
     let mut o = String::new(); if v < 0.0 && !own_sign { o.push('-') } let mut put = false;
     for t in &tok { match t { T::Lit(s) => o.push_str(s), T::Ch(c) if "0#?.,".contains(*c) || (exp && "eE+-".contains(*c)) => if !put { put = true; o.push_str(&body) }, T::Ch(c) => o.push(*c), _ => {} } }
     o.trim().to_string()
@@ -355,7 +357,7 @@ fn draw(pdf: &mut Pdf, fonts: &mut Fonts, st: &Styles, s: &Sheet, d1904: bool, p
             // Длинный текст, как в Excel, продолжается на пустые соседние клетки.
             if !q.wrap && !numeric && widest > inner && !merged.contains_key(*k) { let free = |c: u32| s.cells.get(&(k.0, c)).is_none_or(|q| matches!(q.v, Val::None)) && !under.contains(&(k.0, c)); if align != 2 { let mut n = k.1 + 1; while n <= c1 && cx1 - b.0 < widest + 6.0 && free(n) { cx1 = xs[(n - c0 + 1) as usize]; n += 1 } } if align != 0 { let mut n = k.1; while n > c0 && b.2 - cx0 < widest + 6.0 && free(n - 1) { n -= 1; cx0 = x(n) } } }
             // Обычное число Excel округляет под ширину клетки, решётки остаются для заданных форматов.
-            let fit = if let (true, Val::Num(v), "General") = (widest > b.2 - b.0 - 4.0, &c.v, q.fmt.as_str()) { (0..9).rev().map(|d| { let t = format!("{v:.d$}"); if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').replace('.', ",") } else { t } }).chain((0..5).rev().map(|d| { let e = v.abs().log10().floor() as i32; format!("{:.d$}E{}{:02}", v / 10f64.powi(e), if e < 0 { '-' } else { '+' }, e.abs()).replace('.', ",") })).find(|t| fonts.width(id, t, f.size) <= b.2 - b.0 - 4.0) } else { None };
+            let fit = if let (true, Val::Num(v), "General") = (widest > b.2 - b.0 - 4.0, &c.v, q.fmt.as_str()) { (0..9).rev().map(|d| { let t = format!("{v:.d$}"); if t.contains('.') { crate::dec(t.trim_end_matches('0').trim_end_matches('.').into()) } else { t } }).chain((0..5).rev().map(|d| { let e = v.abs().log10().floor() as i32; crate::dec(format!("{:.d$}E{}{:02}", v / 10f64.powi(e), if e < 0 { '-' } else { '+' }, e.abs())) })).find(|t| fonts.width(id, t, f.size) <= b.2 - b.0 - 4.0) } else { None };
             let lines = if let Some(t) = fit { vec![t] } else if numeric && widest > b.2 - b.0 { let one = fonts.width(id, "#", f.size).max(1.0); vec!["#".repeat(((b.2 - b.0 - 2.0) / one).max(1.0) as usize)] } else { lines };
             o += &format!("q {:.2} {:.2} {:.2} {:.2} re W n\n", cx0, b.1, cx1 - cx0, b.3 - b.1);
             if q.rot != 0 { let deg = if q.rot == 255 { 90.0 } else if q.rot > 90 { 90.0 - q.rot as f64 } else { q.rot as f64 }; let a = deg.to_radians(); let line = lines.join(" "); let w = fonts.width(id, &line, f.size); let (mx, my) = ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0); let (dx, dy) = (-w / 2.0, -f.size * 0.36); say(&mut o, fonts, &mut res, id, f.size, col, mx + dx * a.cos() - dy * a.sin(), my + dx * a.sin() + dy * a.cos(), &line, a) }
@@ -401,7 +403,7 @@ fn csv(data: &[u8], ext: &str) -> Sheet {
     let text = if data.starts_with(&[0xff, 0xfe]) { String::from_utf16_lossy(&data[2..].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect::<Vec<_>>()) } else { match std::str::from_utf8(data) { Ok(s) => s.trim_start_matches('\u{feff}').into(), Err(_) => data.iter().map(|b| cp1251(*b)).collect() } };
     let line = text.lines().next().unwrap_or(""); let sep = if ext == "tsv" { '\t' } else { [';', ',', '\t'].into_iter().max_by_key(|c| line.matches(*c).count()).unwrap() };
     let mut s = Sheet { name: "CSV".into(), def_h: 15.0, grid: true, ..Default::default() }; let (mut r, mut c, mut q, mut cur) = (1u32, 1u32, false, String::new()); let mut wide: BTreeMap<u32, usize> = BTreeMap::new(); let mut it = text.chars().peekable();
-    let mut put = |r: u32, c: u32, v: String| { if v.is_empty() || c > MAX_COL { return } let w = wide.entry(c).or_insert(4); *w = (*w).max(v.chars().count().min(60)); let n = v.trim().replace(',', "."); let v = if !n.is_empty() && n.len() < 16 && !(n.starts_with('0') && n.len() > 1 && !n.starts_with("0.")) && n.chars().all(|c| c.is_ascii_digit() || ".-".contains(c)) { n.parse().map(Val::Num).unwrap_or(Val::Text(v)) } else { Val::Text(v) }; s.cells.insert((r, c), Cell { v, s: 0 }); };
+    let mut put = |r: u32, c: u32, v: String| { if v.is_empty() || c > MAX_COL { return } let w = wide.entry(c).or_insert(4); *w = (*w).max(v.chars().count().min(60)); let n = v.trim().replace(',', "."); let v = if !(crate::en() && v.contains(',')) && !n.is_empty() && n.len() < 16 && !(n.starts_with('0') && n.len() > 1 && !n.starts_with("0.")) && n.chars().all(|c| c.is_ascii_digit() || ".-".contains(c)) { n.parse().map(Val::Num).unwrap_or(Val::Text(v)) } else { Val::Text(v) }; s.cells.insert((r, c), Cell { v, s: 0 }); };
     while let Some(ch) = it.next() { if q { if ch == '"' { if it.peek() == Some(&'"') { cur.push('"'); it.next(); } else { q = false } } else { cur.push(ch) } } else if ch == '"' { q = true } else if ch == sep { put(r, c, std::mem::take(&mut cur)); c += 1 } else if ch == '\n' { put(r, c, std::mem::take(&mut cur)); r += 1; c = 1 } else if ch != '\r' { cur.push(ch) } }
     put(r, c, cur); s.cols = wide.into_iter().map(|(c, w)| (c, c, w as f64 * 1.1 + 2.0, false, 0)).collect(); s
 }
@@ -413,5 +415,10 @@ mod tests {
     #[test]
     fn formats() {
         for (v, f, want) in [(1234.5, "#,##0.00", "1\u{a0}234,50"), (0.256, "0.0%", "25,6%"), (45000.0, "dd.mm.yyyy", "15.03.2023"), (45000.75, "dd.mm.yyyy hh:mm", "15.03.2023 18:00"), (-5.0, "0;(0)", "(5)"), (1500.0, "#,##0\" €\"", "1\u{a0}500 €"), (0.5, "[h]:mm", "12:00"), (12345678.0, "0.00E+00", "1.23E+07"), (3.0, "General", "3"), (0.1 + 0.2, "General", "0,3"), (1.0, "yyyy-mm-dd", "1900-01-01"), (0.5, "#.##", ",5"), (7.0, "000", "007"), (-3.5, "0.0", "-3,5"), (99.0, "[$€-407] 0", "€ 99")] { assert_eq!(format_value(v, f, false), want, "{v} {f}") }
+        assert_eq!(format_value(45000.0, "ddd, d mmm yyyy", false), "ср, 15 бер 2023");
+        crate::EN.store(true, std::sync::atomic::Ordering::Relaxed);
+        let got: Vec<String> = [(1234.5, "#,##0.00"), (0.256, "0.0%"), (0.1 + 0.2, "General"), (45000.0, "ddd, d mmm yyyy"), (45000.0, "dddd, d mmmm yyyy"), (45000.0, "dd.mm.yyyy")].iter().map(|(v, f)| format_value(*v, f, false)).collect();
+        crate::EN.store(false, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(got, ["1,234.50", "25.6%", "0.3", "Wed, 15 Mar 2023", "Wednesday, 15 March 2023", "15.03.2023"]);
     }
 }

@@ -18,6 +18,12 @@ pub mod wall;
 pub mod word;
 mod pdfium;
 
+/// Язык интерфейса. От него зависят названия месяцев и дробный знак на страницах, которые программа рисует сама.
+static EN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn en() -> bool { EN.load(std::sync::atomic::Ordering::Relaxed) }
+/// Число, записанное с точкой, со знаком дробной части нужного языка.
+pub fn dec(s: String) -> String { if en() { s } else { s.replace('.', ",") } }
+
 use engine::{Engine, PageRef, Tile};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -44,6 +50,7 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
     let pages = |v: &Value| serde_json::from_value::<Vec<PageRef>>(v.clone()).map_err(|e| e.to_string());
     match cmd {
         "open" => {
+            if let Some(l) = a["lang"].as_str() { EN.store(l == "en", std::sync::atomic::Ordering::Relaxed) }
             let src = PathBuf::from(path);
             if !src.exists() { return Err("missing".into()) }
             // Файл Office сначала превращается в страницы; ядро в это время свободно и рисует открытый документ.
