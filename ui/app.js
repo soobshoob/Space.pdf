@@ -17,6 +17,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true, glass: true, clear: 70, fill: null, fa: 1, mine: [], icon: 'color', upd: true }, store.get('cfg', {}));
 const keep = () => store.set('cfg', cfg);
+// Знакомство само предлагается только тому, кто открывает программу впервые.
+cfg.tour ??= store.get('cfg', null) || store.get('recent', null) ? 1 : 0;
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const VERSION = '0.23';
@@ -620,7 +622,7 @@ function chrome() {
   B.className = ['app', cfg.paper, pap() !== cfg.paper && 'keepw', cfg.deskd && 'deskd', glassOn() && 'glass', S3 && 'solid3', doc?.m3 && 'm3', doc?.view && 'view', cfg.split && 'split', 'd-' + cfg.dock, /left|right/.test(cfg.dock) && 'vert', !doc && 'nodoc', zen && 'zen', (zen || hidden) && 'hide', pgSel && 'haspg', pic && 'haspic', (panel === 'lib' || layered && doc) && 'inlib'].filter(Boolean).join(' ');
   document.documentElement.lang = cfg.lang;
   $('#tl').innerHTML = doc ? `<button class="g pill" data-a="lib" title="${esc(t.lib)}"><span>${esc(doc.name)}</span>${dirty() ? '<i></i>' : ''}</button><nav class="menu">${menus()}</nav>` : '';
-  $('#tr').innerHTML = (DEV ? '<em class="devt">Dev</em>' : '') + `<button class="g t" data-a="view" aria-label="${t.c.prefs}" title="${t.c.prefs}" style="margin-right:8px">${ic(D.view)}</button>` + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
+  $('#tr').innerHTML = (DEV ? '<em class="devt">Dev</em>' : '') + `<button class="g t inf" data-a="info" aria-label="${t.c.about}" title="${t.c.about}">${ic(D.info)}</button><button class="g t" data-a="view" aria-label="${t.c.prefs}" title="${t.c.prefs}" style="margin-right:8px">${ic(D.view)}</button>` + (TI ? tb('min', D.min, t.min, 'wb') + tb('max', D.max, t.max, 'wb') + tb('quit', D.x, t.close, 'wb') : '');
   if (wall.sig !== cfg.paper) { wall.sig = cfg.paper; wallTint(); }
   bar(); counter(); ruler();
 }
@@ -815,21 +817,21 @@ const COMMANDS = [
   ['pages', [['order', D.pages, '', 'reorder thumbnails'], ['merge', D.merge, '', 'об’єднати merge'], ['extract', D.out, '', 'split розділити'], ['delete', D.trash], ['rotate', D.rot], ['insert', D.plus]]],
   ['nav', [['goto', D.goto, 'Ctrl G', 'go to goto до на'], ['find', D.find, 'Ctrl F', 'search пошук'], ['contents', D.list, '', 'outline закладки'], ['back', D.back, 'Alt ←'], ['fwd', D.fwd, 'Alt →'], ['first', D.up, 'Ctrl Home'], ['last', D.down, 'Ctrl End']]],
   ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.focus, 'Ctrl 9', 'фокус сторінка цілком focus whole page fit'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['solid', D.cube, '', '3d модель model'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ'], ['prefs', D.view, '', 'settings параметри вигляд view']]],
-  ['about', [['about', D.info], ['update', D.down, '', 'версія version'], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
+  ['about', [['about', D.info], ['tour', D.info, '', 'tour help довідка навчання'], ['update', D.down, '', 'версія version'], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
 /** Меню просмотра 3D: только то, что относится к модели, и общие настройки. */
 const MENU3 = [
   ['file', [['open', D.file, 'Ctrl O'], ['lib', D.lib], ['saveas', D.save, 'Ctrl Shift S'], ['s3png', D.img, '', 'image картинка зображення'], ['print', D.print, 'Ctrl P', 'друкувати'], ['s3page', D.back, 'Esc', 'page сторінка']]],
   ['look', [['s3front', 'front', '1'], ['s3top', 'top', '2'], ['s3left', 'left', '3'], ['s3iso', 'iso', '4'], ['s3fit', D.fitp, 'F'], ['s3rule', D.ruler, 'L', 'виміряти відстань measure'], ['s3cut', D.cut3, 'C', 'розріз сечение cut'], ['zen', D.full, 'F11', 'full screen весь екран']]],
   ['set', [['prefs', D.view, '', 'settings параметри'], ['glass', D.pages, '', 'liquid glass скло тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська']]],
-  ['help', [['s3help', D.info, '', 'help клавіші миша keys mouse'], ['about', D.info], ['update', D.down, '', 'версія version'], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
+  ['help', [['s3help', D.info, '', 'help клавіші миша keys mouse'], ['about', D.info], ['tour', D.info, '', 'tour help довідка навчання'], ['update', D.down, '', 'версія version'], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
 const cmds = () => S3 ? MENU3 : COMMANDS;
 /** Чего нет у файла, который открыт только для просмотра. */
 const EDITS = new Set(['save', 'undo', 'redo', 'text', 'marker', 'pen', 'note', 'sign', 'eraser', 'picture', 'order', 'merge', 'delete', 'rotate', 'insert']);
 /** Точный вид есть только у файлов, которые программа рисует сама: остальные и так готовит Office. */
 const OWN = /\.(docx|docm|dotx|pptx|pptm|ppsx)$/i;
-const can = k => DEV && k === 'default' ? false : S3 ? !/^s3/.test(k) || S3.on3 || k === 's3page' || k === 's3help' : k === 'solid' ? !!doc?.m3 : k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
+const can = k => DEV && k === 'default' || S3 && k === 'tour' ? false : S3 ? !/^s3/.test(k) || S3.on3 || k === 's3page' || k === 's3help' : k === 'solid' ? !!doc?.m3 : k === 'exact' ? !!doc?.view && OWN.test(doc.path) : !doc?.view || !(EDITS.has(k) || k === doc.view);
 const NEXT = { bottom: 'left', left: 'top', top: 'right', right: 'bottom' };
 /** Название команды говорит, что случится сейчас, а не как она называется вообще. */
 const label = k => k === 'saveas' && doc?.view ? t.c.savepdf : k === 'exact' && doc && !doc.own ? t.c.quick : k === 'keepw' ? (pap() !== cfg.paper ? t.c.keepwOff : t.c.keepw) : k === 'night' ? (cfg.paper === 'night' ? t.c.day : t.c.night) : k === 'split' ? (cfg.split ? t.c.splitOff : t.c.split) : k === 'glass' ? (cfg.glass ? t.c.glassOff : t.c.glass) : k === 'zen' && zen ? t.zenExit : k === 'dock' ? t.c.dock + ': ' + t.dockTo[NEXT[cfg.dock]] : t.c[k];
@@ -845,7 +847,7 @@ function cmdList() {
   if (go) { const n = +(go[1] || go[2] || 0); if (n >= 1 && n <= pages.length) add(t.goG, D.goto, t.goPage + n, 'Enter', () => { show(null); goTo(n - 1); }); else add(t.goG, D.goto, n ? t.goNo + pages.length : t.goHint + pages.length, '', () => {}); }
   for (const k in VERB) { const m = doc && !S3 && !layered && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
   for (const [g, items] of cmds()) for (const [k, d, hint = '', x = ''] of items) {
-    if ((!doc || layered) && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about', 'update', 'default', ...(layered ? ['prefs', 'dock'] : [])].includes(k)) continue; if (!can(k)) continue;
+    if ((!doc || layered) && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about', 'update', 'tour', 'default', ...(layered ? ['prefs', 'dock'] : [])].includes(k)) continue; if (!can(k)) continue;
     if (!q || [T.uk.c[k], T.en.c[k], T.uk.g[g], T.en.g[g], x].join(' ').toLowerCase().includes(q)) add(t.g[g], d, label(k), hint || tick(k), () => { show(null); act[k](); });
   }
   // Слово, которого нет среди команд, скорее всего ищут в самом документе.
@@ -862,7 +864,8 @@ function setArr(a) {
 }
 const setTool = k => { if (doc?.view && k !== 'select') return say(t.viewOnly); sel = null; picked = null; erase = false; if (k === 'sign') { signBox(); return; } tool = k; hidden = false; chrome(); repaint(); };
 const act = {
-  async open() { if (!await safe()) return; const l = await win('pick', {}); if (l?.[0]) open(l[0]); },
+  async tour() { if (!await safe()) return; show(doc ? 'lib' : null); tour.start(); },
+  async open() { if (tour.on && tour.step >= 0 && !doc?.demo) return sample(); if (!await safe()) return; const l = await win('pick', {}); if (l?.[0]) open(l[0]); },
   save: () => save(), exact: () => exact(), saveas: () => save(true), print: l => print(l), word: () => turn2('docx'), txt: () => turn2('txt'),
   async image(i) { if (i == null) i = pages.findIndex(p => p.uid === pgSel?.u); if (i < 0) return say(t.pickPage); const f = await win('target', { ext: 'png', name: base() + ' ' + (i + 1) + '.png' }); if (f) api('png', { path: f, page: wire(pages[i]) }).then(() => say(t.saved), fail); },
   goto: () => show('cmd', cfg.lang === 'en' ? 'to ' : 'до '), find: () => show('find'), contents: () => { tab = 'contents'; show('nav'); }, order: () => { tab = 'pages'; show('nav'); },
@@ -885,7 +888,7 @@ const act = {
   s3help: () => show('box', `<b>${t.m3.helpT}</b><dl class="facts keys3">${t.m3.keys.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><div class="fl"><button class="btn solid" data-a="shut">${t.done}</button></div>`),
   solid() { const i = pages.findIndex(p => solids.has(p.doc + ':' + p.index)); if (i >= 0) openSolid(pages[solids.has(pages[cur]?.doc + ':' + pages[cur]?.index) ? cur : i].uid, 0); },
   async default() { if (await win('default', {}).catch(() => false)) return say(t.defOk); say(t.defT); defWait = true; win('default', { ask: true }).catch(fail); },
-  about: () => show('box', `${LOGO()}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}<span class="lk"><button data-a="upd:check">${t.upd.check}</button></span></dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.link)}github.com/soobshoob</button></dd><dt>${t.aboutL}</dt><dd>${t.aboutLT}<span class="lk"><button data-a="licence">${ic(D.link)}${t.aboutLR}</button><button data-a="parts">${ic(D.link)}${t.aboutLP}</button></span></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl">${DEV ? '' : `<button class="btn quiet" data-a="do:default">${t.def}</button>`}<button class="btn solid" data-a="shut">${t.done}</button></div>`),
+  about: () => show('box', `${LOGO()}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}<span class="lk"><button data-a="upd:check">${t.upd.check}</button></span></dd><dt>${t.tour.help}</dt><dd><button data-a="cmd">${ic(D.find)}${t.allT}</button><kbd>Ctrl Shift P</kbd><span class="lk"><button data-a="do:tour">${ic(D.view)}${t.tour.name}</button></span></dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.link)}github.com/soobshoob</button></dd><dt>${t.aboutL}</dt><dd>${t.aboutLT}<span class="lk"><button data-a="licence">${ic(D.link)}${t.aboutLR}</button><button data-a="parts">${ic(D.link)}${t.aboutLP}</button></span></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl">${DEV ? '' : `<button class="btn quiet" data-a="do:default">${t.def}</button>`}<button class="btn solid" data-a="shut">${t.done}</button></div>`),
   async picture() {
     if (TI) { const l = await win('pick', { kind: 'image' }); if (l?.[0]) addImage(TILE + '?img=' + encodeURIComponent(l[0]), null, /\.jpe?g$/i.test(l[0])); return; }
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addImage(URL.createObjectURL(i.files[0]), null, i.files[0].type === 'image/jpeg'); i.click();
@@ -926,7 +929,7 @@ function shown(r, password) {
   findN++; // поиск по прежнему документу больше не нужен
   const old = new Set(pages.map(p => p.doc)); if (doc) old.add(doc.id);
   nodes.forEach(n => { n.dead = true; n.el.remove(); }); nodes.clear(); jobs = []; links.clear(); texts.clear(); pics.clear(); pgSel = pic = clip = null;
-  doc = { id: r.id, name: r.name, path: r.path, view: r.view, own: r.own, password, count: r.sizes.length }; pages = saved = load(r); undo = []; redo = []; places = []; ahead = []; outline = []; secs = []; sel = picked = noteOpen = null; hits = { q: '', list: [], at: -1 }; cur = 0; tool = 'select'; erase = false; zen = hidden = false;
+  doc = { id: r.id, name: r.name, path: r.path, view: r.view, own: r.own, password, demo: r.path === demoAt, count: r.sizes.length }; pages = saved = load(r); undo = []; redo = []; places = []; ahead = []; outline = []; secs = []; sel = picked = noteOpen = null; hits = { q: '', list: [], at: -1 }; cur = 0; tool = 'select'; erase = false; zen = hidden = false;
   old.forEach(id => id && api('close', { id }));
   // Документ открывается так, как его оставили: страница, масштаб и раскладка.
   const rec = store.get('recent', []).find(x => x.path === r.path), i = rec ? Math.min(rec.page, pages.length - 1) : 0, v = rec?.view;
@@ -945,13 +948,13 @@ function first(i) {
 }
 for (const k of ['pointerdown', 'wheel', 'keydown']) addEventListener(k, () => { calm = -1; }, { capture: true, passive: true });
 let recT;
-const recent = () => { clearTimeout(recT); recT = setTimeout(() => { if (doc) store.set('recent', [{ path: doc.path, name: doc.name, page: cur, n: pages.length, cover: doc.cover, m3: doc.m3 || undefined, view: { z: Z, arr: cfg.arr, per: cfg.per, split: cfg.split } }, ...store.get('recent', []).filter(x => x.path !== doc.path)].slice(0, 300).map((x, i) => i < 100 ? x : { ...x, cover: null })); /* обложки только у сотни последних: место в хранилище ограничено */ }, 400); };
+const recent = () => { clearTimeout(recT); recT = setTimeout(() => { if (doc && !doc.demo) store.set('recent', [{ path: doc.path, name: doc.name, page: cur, n: pages.length, cover: doc.cover, m3: doc.m3 || undefined, view: { z: Z, arr: cfg.arr, per: cfg.per, split: cfg.split } }, ...store.get('recent', []).filter(x => x.path !== doc.path)].slice(0, 300).map((x, i) => i < 100 ? x : { ...x, cover: null })); /* обложки только у сотни последних: место в хранилище ограничено */ }, 400); };
 const forget = p => store.set('recent', store.get('recent', []).filter(x => x.path !== p));
 const plain = l => l.length === doc.count && l.every((p, i) => p.doc === doc.id && p.index === i && !p.rot);
 async function save(as) {
   if (!doc) return false;
   await finish();
-  let path = doc.path; as ||= !!doc.view; // исходный файл Word или Excel не трогаем: сохраняется новый PDF
+  let path = doc.path; as ||= !!doc.view || doc.demo; // исходный файл Word или Excel не трогаем: сохраняется новый PDF
   if (as) { path = await win('target', { name: base() + (doc.view ? '' : t.copy) + '.pdf' }); if (!path) return false; }
   try {
     const was = pages, old = new Set(was.map(p => p.doc)); old.add(doc.id);
@@ -964,7 +967,7 @@ async function save(as) {
     const inv = new Map(was.map((p, i) => [p.index, i]));
     if (!same) outline = await api('outline', { id: r.id }).catch(() => outline.filter(o => inv.has(o.page)));
     old.forEach(id => id && api('close', { id }));
-    doc = { ...doc, id: r.id, name: r.name, path, view: null, count: next.length };
+    doc = { ...doc, id: r.id, name: r.name, path, view: null, demo: false, count: next.length };
     pages = saved = next; links.clear();
     texts.clear(); for (const n of nodes.values()) { n.p = pages[n.i]; learn(n.p); paint(n); }
     marksOf(); chrome(); draw(); recent(); say(t.saved); return true;
@@ -974,7 +977,7 @@ async function merge(list) {
   let add = []; for (const path of list) try { add = add.concat(load(await api('open', { path, lang: cfg.lang }))); } catch (e) { fail(e); }
   if (add.length) { const at = pages.length; commit(pages.concat(add)); say(t.merged); goTo(at); }
 }
-const safe = () => dirty() ? new Promise(ok => {
+const safe = () => dirty() && !doc.demo ? new Promise(ok => {
   show('box', `<b>${t.unsaved}</b><span>${t.unsavedT}</span><div class="fl"><button class="btn quiet" data-a="shut">${t.cancel}</button><button class="btn quiet" data-a="ans:0">${t.dont}</button><button class="btn solid" data-a="ans:1">${t.save}</button></div>`);
   modal = async v => { modal = null; show(null); ok(v == null ? false : +v ? await save() : true); };
 }) : Promise.resolve(true);
@@ -1369,6 +1372,7 @@ addEventListener('resize', () => { const s = doc && spot(), f = s && !flying && 
 /* ---------- нажатия в панелях ---------- */
 const hand = {
   upd: k => { if (k === 'later') updGone?.(0, -40); else if (k === 'page') { updLater(); updShow(''); site('/releases/latest'); } else if (k === 'go') updGo(); else updCheck(true); },
+  info: () => act.about(), tour: k => tour.hit(k),
   github: () => act.github(),
   licence: () => site(`/blob/main/LICENSE${cfg.lang === 'uk' ? '.uk' : ''}.md`), parts: () => site('/blob/main/THIRD-PARTY-LICENSES.txt'),
   lib: () => { document.activeElement?.blur(); if (panel === 'lib') show(null); else shelve(); }, bind: i => { libAt = +i; show(doc ? 'lib' : null); },
@@ -1517,7 +1521,7 @@ async function updGo() {
     await win('update', { op: 'load' }); clearInterval(h); h = null;
     // Установщик уже здесь и проверен. Теперь можно спросить о несохранённом и закрыться.
     updShow(''); await finish(); if (!await safe()) { updBusy = false; return updOffer(); }
-    updShow(t.upd.start, '', true); cfg.updTry = v; cfg.reopen = doc?.path && !layered ? { p: doc.path, at: Date.now() } : null; keep(); await win('update', { op: 'apply' });
+    updShow(t.upd.start, '', true); cfg.updTry = v; cfg.reopen = doc?.path && !doc.demo && !layered ? { p: doc.path, at: Date.now() } : null; keep(); await win('update', { op: 'apply' });
   } catch (e) { console.error(e); clearInterval(h); h = null; updBusy = false; cfg.updTry = cfg.reopen = null; keep(); updShow(t.upd.fail, updBtn('later', t.upd.later, 'quiet') + updBtn('page', t.upd.get, 'quiet') + updBtn('go', t.upd.again, 'solid')); }
 }
 /** Первый запуск после обновления: сказать, что получилось, и вернуть открытый документ. */
@@ -1525,6 +1529,23 @@ function updDone() {
   const v = cfg.updTry, d = cfg.reopen; if (!v) return null; cfg.updTry = cfg.reopen = null; const ok = !newer(v, VERSION); if (ok) cfg.updNew = null; keep(); say(ok ? t.upd.done + VERSION : t.upd.fail);
   return d && Date.now() - d.at < 6e5 ? d.p : null;
 }
+/* ---------- знакомство ---------- */
+var demoAt = null;
+/** Тестовый файл лежит внутри программы. Его правки не спрашивают о сохранении, и в библиотеку он не попадает. */
+async function sample() { try { demoAt = await api('sample', { lang: cfg.lang }); if (doc) closeDoc(); cfg.arr = 'col'; cfg.split = true; await open(demoAt); } catch (e) { tour.end(); fail(e); } }
+function closeDoc() {
+  const old = new Set(pages.map(p => p.doc)); if (doc) old.add(doc.id); findN++; finish();
+  nodes.forEach(n => { n.dead = true; n.el.remove(); }); nodes.clear(); jobs = []; links.clear(); texts.clear(); pics.clear(); pgSel = pic = clip = null;
+  if (S3) closeSolid(); doc = null; pages = saved = []; undo = []; redo = []; places = []; ahead = []; outline = []; secs = []; sel = picked = noteOpen = null; hits = { q: '', list: [], at: -1 }; cur = 0; tool = 'select'; erase = false; zen = hidden = layered = false;
+  old.forEach(id => id && api('close', { id })); win('title', { text: NAME }); show(null); chrome();
+}
+/** Место на странице в точках окна: на что показать рамкой. */
+function area(i, [a, b, c, d]) { const n = pages[i] && nodes.get(pages[i].uid); if (!n) return null; const r = n.el.getBoundingClientRect(), k = r.width / dims(pages[i])[0]; return { left: r.left + a * k, top: r.top + b * k, width: (c - a) * k, height: (d - b) * k, right: r.left + c * k, bottom: r.top + d * k }; }
+const tourBack = () => { const w = cfg.tourWas; if (!w) return; Object.assign(cfg, w); cfg.tourWas = null; keep(); };
+const tour = tourMake({ t: () => t, cfg, el: $,
+  state: () => ({ doc: !!doc, demo: !!doc?.demo, panel, cur, tool, typing: !!typeNow, edited: pages.some(p => p.annots.some(a => a.k === 'edit')) }),
+  act: { cmd: () => show('cmd'), sample, shut: () => show(null), go: i => goTo(i), area, open: () => act.open(), lang: k => lang(k), close: () => { if (doc?.demo) closeDoc(); },
+    begin() { cfg.tour = 1; cfg.tourWas ||= { arr: cfg.arr, per: cfg.per, split: cfg.split }; keep(); }, restore() { cfg.tour = 1; keep(); tourBack(); } } });
 /* ---------- запуск ---------- */
 async function dropped(list, x = 0, y = 0) {
   const pics = list.filter(p => /\.(png|jpe?g|webp|bmp)$/i.test(p)), at = doc && under({ clientX: x / devicePixelRatio, clientY: y / devicePixelRatio });
@@ -1537,8 +1558,8 @@ window.__app = { get solid() { return S3; }, open, api, wire, goTo: i => goTo(i)
   if (TI) window.__TAURI__?.event.listen('app', ({ payload: p }) => { if (p.moved) { wall.at = p.moved; wallMove(); } if (p.close) quit(); if (p.drop) dropped(p.drop, p.x, p.y); });
   appIcon(); win('ready'); // сразу: скрытое окно не рисует кадры, ждать их здесь нельзя
   const r = await win('startup').catch(() => null);
-  const again = updDone();
-  if (r?.id) shown(r); else if (r?.error) broken(r.error, r.path); else if (again) open(again);
+  const again = updDone(); tourBack();
+  if (r?.id) shown(r); else if (r?.error) broken(r.error, r.path); else if (again) open(again); else if (cfg.tour === 0) tour.start();
   setTimeout(updCheck, 3000); setInterval(updCheck, 36e5);
 })();
 }

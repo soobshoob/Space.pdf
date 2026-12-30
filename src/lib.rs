@@ -100,6 +100,13 @@ pub fn call(cmd: &str, a: &Value) -> Result<Value, String> {
             let _ = std::fs::remove_file(&tmp); progress::done(job); r.map(|_| Value::Null)
         }
         "progress" => Ok(progress::get(job)),
+        // Тестовый документ для знакомства с программой.
+        "sample" => {
+            let (name, b): (_, &[u8]) = if a["lang"].as_str() == Some("en") { ("Test document.pdf", include_bytes!("../samples/tour-en.pdf")) } else { ("Тестовий документ.pdf", include_bytes!("../samples/tour-uk.pdf")) };
+            let p = office::cache().join("tour"); std::fs::create_dir_all(&p).map_err(|e| e.to_string())?; let p = p.join(name);
+            if std::fs::read(&p).map_or(true, |x| x != b) { std::fs::write(&p, b).map_err(|e| e.to_string())?; }
+            Ok(json!(p.display().to_string()))
+        }
         "wall" => wall::get(a["key"].as_str().unwrap_or("")),
         "cancel" => { progress::cancel(job); Ok(Value::Null) }
         "temp" => Ok(json!(std::env::temp_dir().join(format!("print-{}.pdf", std::process::id())).to_string_lossy())),

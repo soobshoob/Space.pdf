@@ -54,3 +54,7 @@ If Word saved the places of page breaks in the document (`lastRenderedPageBreak`
 ## Updates
 
 `src/update.rs` asks `api.github.com` for the latest release (WinHTTP, no extra libraries), downloads `Space-pdf-Setup.exe` into `%LOCALAPPDATA%\Space-pdf-update`, compares its size and SHA-256 with the `digest` GitHub gives, and starts it with `/S /UPDATE`. In that mode `setup.nsi` waits until every window is closed (it asks them to close, never kills them), replaces the files and opens the program. The new version deletes the folder. The notice itself is in `ui/app.js`, the update section. Only the installed copy updates itself.
+
+## Tour
+
+`ui/tour.js` holds the steps: what to point at, and how to tell that the step is done. The test document is drawn by `gen/tour.py`, lives inside the program (`samples/tour-*.pdf`) and is never added to the library. The layout settings changed during the tour are put back at the end.

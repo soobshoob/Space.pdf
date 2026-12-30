@@ -63,6 +63,7 @@ Download `Space.pdf-<version>-portable.zip`, unpack the whole folder and run `sp
 
 **First settings**
 
+- **Tour:** on the first start the program offers a two-minute tour on a test file. To take it again, press the **i** button in the library and choose **Take the tour**.
 - **Language, theme, program icon:** the button with sliders at the top right. The icon can be color or black and white.
 - **Open all PDFs in Space.pdf:** open the command palette (Ctrl Shift P), run **Open PDF files with Space.pdf**. In the Windows page that opens, click the row under `.pdf`, choose Space.pdf and confirm.
 - **Updates:** once a day the program asks GitHub for the number of the latest release. Nothing about you or your files is sent; like any website, GitHub sees your IP address. Turn it off with **Tell me about updates** in the same settings. A portable copy only opens the download page.
