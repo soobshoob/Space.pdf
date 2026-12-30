@@ -937,7 +937,7 @@ function shown(r, password) {
   doc.cover = rec?.cover; closeSolid(); lay(); layered = false; chrome(); show(null); first(i);
   if (v?.z) { calm = -1; setCam({ x: cam().x, y: L.y[i] + (vh / 2 - 72) / ppt(v.z), z: v.z }); }
   setTimeout(cover, 700);
-  win('title', { text: r.name + ' — ' + NAME }); scroll.focus(); recent();
+  if (tour.away()) keep(); win('title', { text: r.name + ' — ' + NAME }); scroll.focus(); recent();
   api('outline', { id: r.id }).then(o => { if (doc?.id === r.id) { outline = o; marksOf(); ruler(); } }, console.error);
 }
 /** Начальный вид. Пока человек ничего не тронул, он подстраивается под размер окна. */

@@ -56,6 +56,8 @@ function tourMake(x) {
   function end() { stopTimer(); el('#tour').innerHTML = ''; box = null; was = ''; if (i !== -2) { i = -2; x.act.restore(); } }
   return {
     get on() { return !!box; }, get step() { return i; },
+    /** Во время приветствия открыли свой файл: карточка уходит, а знакомство предложим в другой раз. */
+    away() { if (!box || i !== -1) return false; el('#tour').innerHTML = ''; box = null; was = ''; return true; },
     start() { base = { doc: !!s().doc }; hello(); }, end,
     hit(k) {
       if (k === 'uk' || k === 'en') { x.act.lang(k); hello(); }
