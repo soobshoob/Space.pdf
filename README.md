@@ -55,7 +55,7 @@ You need Windows 10 or 11, 64-bit. Windows 11 already has the Microsoft WebView2
 2. The file is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
 3. Open Space.pdf from the Start menu.
 
-To update, run the new installer over the old version. The library and settings stay. To remove the program, use Windows Settings → Apps.
+To update, press **Update** when the program says that a new version is out. It downloads the installer from this page, checks it, replaces the old version, removes the installer and opens again. The library and settings stay. You can also run a new installer over the old version yourself. To remove the program, use Windows Settings → Apps.
 
 **Without installing**
 
@@ -65,6 +65,7 @@ Download `Space.pdf-<version>-portable.zip`, unpack the whole folder and run `sp
 
 - **Language, theme, program icon:** the button with sliders at the top right. The icon can be color or black and white.
 - **Open all PDFs in Space.pdf:** open the command palette (Ctrl Shift P), run **Open PDF files with Space.pdf**. In the Windows page that opens, click the row under `.pdf`, choose Space.pdf and confirm.
+- **Updates:** once a day the program asks GitHub for the number of the latest release. Nothing about you or your files is sent; like any website, GitHub sees your IP address. Turn it off with **Tell me about updates** in the same settings. A portable copy only opens the download page.
 - **All commands:** Ctrl Shift P. Type what you need, in English or Ukrainian.
 
 ## Build

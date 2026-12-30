@@ -15,11 +15,11 @@ const TILE = TI ? TI.convertFileSrc('tile', 'pdf') : '/tile';
 const $ = s => document.querySelector(s), B = document.body;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true, glass: true, clear: 70, fill: null, fa: 1, mine: [], icon: 'color' }, store.get('cfg', {}));
+const cfg = Object.assign({ lang: 'uk', arr: 'col', per: 3, split: false, paper: 'white', auto: true, dock: 'bottom', ink: '#ffe14d', pen: '#ff5b35', w: 2, dash: false, shape: 0, rad: 12, sides: 6, size: 14, font: 'sans', bold: false, ital: false, lib: 'rack', sort: 'recent', keepw: false, deskd: true, glass: true, clear: 70, fill: null, fa: 1, mine: [], icon: 'color', upd: true }, store.get('cfg', {}));
 const keep = () => store.set('cfg', cfg);
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.22';
+const VERSION = '0.23';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 /** Сборка для проб: свои данные, метка в окне, без назначения программой по умолчанию. */
 const DEV = !!window.SPACE_DEV, NAME = DEV ? 'Space.pdf Dev' : 'Space.pdf';
@@ -61,18 +61,23 @@ const ic3 = d => d in CUBE || d === 'iso' ? cube(d) : ic(d);
 const tb = (act, d, name, cls = '') => `<button class="t ${cls}" data-a="${act}" aria-label="${esc(name)}" title="${esc(name)}">${ic3(d)}</button>`;
 
 let toastT;
-/** Островок-уведомление: гаснет сам, смахивается в любую сторону, закрывается крестиком. */
-function say(m) {
-  clearTimeout(toastT); const box = $('#toast'); box.innerHTML = m ? `<div class="g thick"><span>${esc(m)}</span><button class="t" aria-label="${esc(t.close)}">${ic(D.x)}</button></div>` : '';
-  const el = box.firstChild; if (!el) return;
-  const gone = (dx, dy) => { clearTimeout(toastT); el.style.transition = 'transform .25s,opacity .25s'; el.style.transform = `translate(calc(-50% + ${dx}px),${dy}px)`; el.style.opacity = 0; setTimeout(() => el.remove(), 260); };
-  const arm = () => { clearTimeout(toastT); toastT = setTimeout(() => gone(0, -40), 4200); };
-  let s = null; arm();
-  el.querySelector('button').onclick = () => gone(0, -40);
-  el.onpointerenter = () => clearTimeout(toastT); el.onpointerleave = () => { if (!s) arm(); };
+/** Островок: смахивается в любую сторону, закрывается крестиком. Один на обычные уведомления и на плашку обновления. */
+function isle(el, { shut = () => {}, hold = () => {}, free = () => {} } = {}) {
+  const gone = (dx, dy, own = true) => { hold(); el.style.transition = 'transform .25s,opacity .25s'; el.style.transform = `translate(calc(-50% + ${dx}px),${dy}px)`; el.style.opacity = 0; setTimeout(() => el.remove(), 260); if (own) shut(); };
+  let s = null; const x = el.querySelector('.t'); if (x) x.onclick = () => gone(0, -40);
+  el.onpointerenter = hold; el.onpointerleave = () => { if (!s) free(); };
   el.onpointerdown = e => { if (e.target.closest('button')) return; s = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); el.style.transition = 'none'; };
   el.onpointermove = e => { if (s) el.style.transform = `translate(calc(-50% + ${e.clientX - s[0]}px),${e.clientY - s[1]}px)`; };
-  el.onpointerup = e => { if (!s) return; const dx = e.clientX - s[0], dy = e.clientY - s[1]; s = null; if (Math.hypot(dx, dy) > 50) gone(dx * 5, dy * 5); else { el.style.transition = 'transform .2s'; el.style.transform = ''; arm(); } };
+  el.onpointercancel = () => { s = null; el.style.transition = 'transform .2s'; el.style.transform = ''; free(); };
+  el.onpointerup = e => { if (!s) return; const dx = e.clientX - s[0], dy = e.clientY - s[1]; s = null; if (Math.hypot(dx, dy) > 50) gone(dx * 5, dy * 5); else { el.style.transition = 'transform .2s'; el.style.transform = ''; free(); } };
+  return gone;
+}
+const isleHtml = (m, extra = '', x = true) => `<div class="g thick"><span>${esc(m)}</span>${extra}${x ? `<button class="t" aria-label="${esc(t.close)}">${ic(D.x)}</button>` : ''}</div>`;
+/** Обычное уведомление гаснет само. */
+function say(m) {
+  clearTimeout(toastT); const box = $('#toast'); box.innerHTML = m ? isleHtml(m) : '';
+  const el = box.firstChild; if (!el) return;
+  const hold = () => clearTimeout(toastT), arm = () => { hold(); toastT = setTimeout(() => gone(0, -40), 4200); }, gone = isle(el, { hold, free: arm }); arm();
 }
 /** Долгая работа: сообщение стоит, пока она не закончится. Если управились быстро, оно не показывается вовсе. */
 async function wait(m, job) { const h = setTimeout(() => { say(m); clearTimeout(toastT); }, 250); try { return await job; } finally { clearTimeout(h); if ($('#toast').textContent.includes(m)) say(''); } }
@@ -773,7 +778,7 @@ const glassHtml = () => `<label>${t.glass}<input type="checkbox" id="glass" ${cf
 const appIcon = () => win('icon', { mono: cfg.icon === 'mono' }).catch(() => {});
 const iconHtml = () => `<div class="ln">${t.icon}${pick('ic', Object.entries(t.icons), cfg.icon, t.icon)}</div>`;
 const site = p => win('url', { url: 'https://github.com/soobshoob/Space.pdf' + p }).catch(fail);
-const langHtml = () => iconHtml() + `<div class="ln">${t.lang}<span style="display:flex;gap:6px">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button class="pill ${cfg.lang === k ? 'solid' : 'quiet'}" data-a="lang:${k}">${n}</button>`).join('')}</span></div>`;
+const langHtml = () => iconHtml() + `<div class="ln">${t.lang}<span style="display:flex;gap:6px">${[['uk', 'Українська'], ['en', 'English']].map(([k, n]) => `<button class="pill ${cfg.lang === k ? 'solid' : 'quiet'}" data-a="lang:${k}">${n}</button>`).join('')}</span></div><label>${t.upd.auto}<input type="checkbox" id="upd1" ${cfg.upd ? 'checked' : ''}></label>`;
 /** Настройки при открытой модели: страницам незачем быть здесь, а тема, стекло, место панели и язык нужны. */
 const view3Html = () => `<div class="g thick view"><small>${t.m3.back}</small>${three(['white', 'grey', 'night'], 'paper', cfg.paper, t.papers)}${glassHtml()}<div class="ln">${t.m3.dock}${pick('dk', ['bottom', 'left', 'top', 'right'].map(k => [k, t.dockTo[k]]), cfg.dock, t.m3.dock)}</div>${langHtml()}</div>`;
 const viewHtml = () => `<div class="g thick view"><small>${t.order}</small>${three(['col', 'rows', 'cols'], 'arr', cfg.arr, t.arr, i => ic(D.arr[i], '0 0 40 34'))}
@@ -810,14 +815,14 @@ const COMMANDS = [
   ['pages', [['order', D.pages, '', 'reorder thumbnails'], ['merge', D.merge, '', 'об’єднати merge'], ['extract', D.out, '', 'split розділити'], ['delete', D.trash], ['rotate', D.rot], ['insert', D.plus]]],
   ['nav', [['goto', D.goto, 'Ctrl G', 'go to goto до на'], ['find', D.find, 'Ctrl F', 'search пошук'], ['contents', D.list, '', 'outline закладки'], ['back', D.back, 'Alt ←'], ['fwd', D.fwd, 'Alt →'], ['first', D.up, 'Ctrl Home'], ['last', D.down, 'Ctrl End']]],
   ['view', [['zen', D.full, 'F11', 'focus фокус full screen весь екран'], ['fit', D.fitw, 'Ctrl 0'], ['whole', D.focus, 'Ctrl 9', 'фокус сторінка цілком focus whole page fit'], ['col', D.list], ['rows', D.grid, '', 'matrix матриця'], ['cols', D.grid, '', 'matrix матриця'], ['split', D.pages, '', 'sheets аркуші'], ['solid', D.cube, '', '3d модель model'], ['glass', D.night || D.pages, '', 'liquid glass скло скляне тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['keepw', D.pages, '', 'white pages dark theme білі сторінки темна тема'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська ua укр англ'], ['prefs', D.view, '', 'settings параметри вигляд view']]],
-  ['about', [['about', D.info], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
+  ['about', [['about', D.info], ['update', D.down, '', 'версія version'], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
 /** Меню просмотра 3D: только то, что относится к модели, и общие настройки. */
 const MENU3 = [
   ['file', [['open', D.file, 'Ctrl O'], ['lib', D.lib], ['saveas', D.save, 'Ctrl Shift S'], ['s3png', D.img, '', 'image картинка зображення'], ['print', D.print, 'Ctrl P', 'друкувати'], ['s3page', D.back, 'Esc', 'page сторінка']]],
   ['look', [['s3front', 'front', '1'], ['s3top', 'top', '2'], ['s3left', 'left', '3'], ['s3iso', 'iso', '4'], ['s3fit', D.fitp, 'F'], ['s3rule', D.ruler, 'L', 'виміряти відстань measure'], ['s3cut', D.cut3, 'C', 'розріз сечение cut'], ['zen', D.full, 'F11', 'full screen весь екран']]],
   ['set', [['prefs', D.view, '', 'settings параметри'], ['glass', D.pages, '', 'liquid glass скло тло тема theme фон background'], ['night', D.moon, '', 'dark темна'], ['dock', D.dock, '', 'toolbar'], ['lang', D.lang, '', 'language мова english українська']]],
-  ['help', [['s3help', D.info, '', 'help клавіші миша keys mouse'], ['about', D.info], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
+  ['help', [['s3help', D.info, '', 'help клавіші миша keys mouse'], ['about', D.info], ['update', D.down, '', 'версія version'], ['default', D.file, '', 'за замовчуванням програма default app windows'], ['cmd', D.find, 'Ctrl Shift P']]]
 ];
 const cmds = () => S3 ? MENU3 : COMMANDS;
 /** Чего нет у файла, который открыт только для просмотра. */
@@ -840,7 +845,7 @@ function cmdList() {
   if (go) { const n = +(go[1] || go[2] || 0); if (n >= 1 && n <= pages.length) add(t.goG, D.goto, t.goPage + n, 'Enter', () => { show(null); goTo(n - 1); }); else add(t.goG, D.goto, n ? t.goNo + pages.length : t.goHint + pages.length, '', () => {}); }
   for (const k in VERB) { const m = doc && !S3 && !layered && can(k) && q.match(new RegExp('^(?:' + VERB[k] + ')\\s+([\\d,\\s–-]+)$')); if (m) { const l = parse(m[1]); add(t.g.pages, D.pages, t.c[k] + ': ' + (l ? t.pgs + m[1].trim() : t.rangeTip), l ? 'Enter' : '', () => { if (l) { show(null); act[k](l); } }); } }
   for (const [g, items] of cmds()) for (const [k, d, hint = '', x = ''] of items) {
-    if ((!doc || layered) && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about', 'default', ...(layered ? ['prefs', 'dock'] : [])].includes(k)) continue; if (!can(k)) continue;
+    if ((!doc || layered) && !['open', 'lang', 'night', 'zen', 'glass', 'lib', 'about', 'update', 'default', ...(layered ? ['prefs', 'dock'] : [])].includes(k)) continue; if (!can(k)) continue;
     if (!q || [T.uk.c[k], T.en.c[k], T.uk.g[g], T.en.g[g], x].join(' ').toLowerCase().includes(q)) add(t.g[g], d, label(k), hint || tick(k), () => { show(null); act[k](); });
   }
   // Слово, которого нет среди команд, скорее всего ищут в самом документе.
@@ -875,12 +880,12 @@ const act = {
   keepw(v) { cfg.keepw = v == null ? !cfg.keepw : v; if (cfg.keepw && cfg.paper !== 'night') cfg.paper = 'night'; keep(); chrome(); repaint(); draw(); },
   lib: () => shelve(), cmd: () => show('cmd'),
   github: () => win('url', { url: 'https://github.com/soobshoob' }).catch(fail),
-  prefs: () => show('view'), s3page: () => leave3(), ...Object.fromEntries(VIEWS3.map(k => ['s3' + k, () => hand.s3view(k)])), s3fit: () => hand.s3fit(), s3rule: () => hand.s3rule(), s3cut: () => hand.s3cut(),
+  update: () => updCheck(true), prefs: () => show('view'), s3page: () => leave3(), ...Object.fromEntries(VIEWS3.map(k => ['s3' + k, () => hand.s3view(k)])), s3fit: () => hand.s3fit(), s3rule: () => hand.s3rule(), s3cut: () => hand.s3cut(),
   async s3png() { const u = S3.v.shot(), f = await win('target', { ext: 'png', name: base() + '.png' }); if (f) api('write', { path: f, data: u }).then(() => say(t.saved), fail); },
   s3help: () => show('box', `<b>${t.m3.helpT}</b><dl class="facts keys3">${t.m3.keys.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><div class="fl"><button class="btn solid" data-a="shut">${t.done}</button></div>`),
   solid() { const i = pages.findIndex(p => solids.has(p.doc + ':' + p.index)); if (i >= 0) openSolid(pages[solids.has(pages[cur]?.doc + ':' + pages[cur]?.index) ? cur : i].uid, 0); },
   async default() { if (await win('default', {}).catch(() => false)) return say(t.defOk); say(t.defT); defWait = true; win('default', { ask: true }).catch(fail); },
-  about: () => show('box', `${LOGO()}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}</dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.link)}github.com/soobshoob</button></dd><dt>${t.aboutL}</dt><dd>${t.aboutLT}<span class="lk"><button data-a="licence">${ic(D.link)}${t.aboutLR}</button><button data-a="parts">${ic(D.link)}${t.aboutLP}</button></span></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl">${DEV ? '' : `<button class="btn quiet" data-a="do:default">${t.def}</button>`}<button class="btn solid" data-a="shut">${t.done}</button></div>`),
+  about: () => show('box', `${LOGO()}<span>${t.aboutT}</span><dl class="facts"><dt>${t.aboutV}</dt><dd>${VERSION}<span class="lk"><button data-a="upd:check">${t.upd.check}</button></span></dd><dt>${t.aboutA}</dt><dd><button data-a="github">${ic(D.link)}github.com/soobshoob</button></dd><dt>${t.aboutL}</dt><dd>${t.aboutLT}<span class="lk"><button data-a="licence">${ic(D.link)}${t.aboutLR}</button><button data-a="parts">${ic(D.link)}${t.aboutLP}</button></span></dd><dt>${t.aboutE}</dt><dd>PDFium</dd></dl><div class="fl">${DEV ? '' : `<button class="btn quiet" data-a="do:default">${t.def}</button>`}<button class="btn solid" data-a="shut">${t.done}</button></div>`),
   async picture() {
     if (TI) { const l = await win('pick', { kind: 'image' }); if (l?.[0]) addImage(TILE + '?img=' + encodeURIComponent(l[0]), null, /\.jpe?g$/i.test(l[0])); return; }
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addImage(URL.createObjectURL(i.files[0]), null, i.files[0].type === 'image/jpeg'); i.click();
@@ -1363,6 +1368,7 @@ addEventListener('resize', () => { const s = doc && spot(), f = s && !flying && 
 
 /* ---------- нажатия в панелях ---------- */
 const hand = {
+  upd: k => { if (k === 'later') updGone?.(0, -40); else if (k === 'page') { updLater(); updShow(''); site('/releases/latest'); } else if (k === 'go') updGo(); else updCheck(true); },
   github: () => act.github(),
   licence: () => site(`/blob/main/LICENSE${cfg.lang === 'uk' ? '.uk' : ''}.md`), parts: () => site('/blob/main/THIRD-PARTY-LICENSES.txt'),
   lib: () => { document.activeElement?.blur(); if (panel === 'lib') show(null); else shelve(); }, bind: i => { libAt = +i; show(doc ? 'lib' : null); },
@@ -1403,6 +1409,7 @@ document.addEventListener('input', e => {
     case 'zoom': zoomBy(2 ** (v / 100) / Z); break;
     case 'split': cfg.split = e.target.checked; keep(); chrome(); relay(); break;
     case 'auto': cfg.auto = e.target.checked; keep(); break;
+    case 'upd1': cfg.upd = e.target.checked; keep(); if (cfg.upd) updCheck(); else updShow(''); break;
     case 'keepw': act.keepw(e.target.checked); show('view'); break;
     case 'deskd': cfg.deskd = e.target.checked; keep(); chrome(); ruler(); break;
     case 'glass': act.glass(e.target.checked); show('view'); break;
@@ -1485,6 +1492,39 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.code === 'Space' && space) { space = false; bar(); } });
 addEventListener('contextmenu', e => { if (!/INPUT|TEXTAREA/.test(e.target.tagName)) e.preventDefault(); });
 
+/* ---------- обновление ---------- */
+/** Раз в сутки спрашиваем у GitHub номер последнего релиза. Закрытая плашка вернётся через сутки. Номер помним, поэтому после перезапуска она появится и без сети. */
+const DAY = 864e5, short = v => v.replace(/\.0$/, ''), newer = (a, b) => { const p = v => v.split('.').map(Number), x = p(a), y = p(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+let updBusy = false, updTry = 0;
+/** Плашка смахивается в любую сторону, как обычное уведомление, но сама не гаснет. «Пізніше» делает то же, что и смахивание. Пока идёт работа (busy), закрыть её нельзя. */
+let updGone = null;
+const updShow = (text, buttons = '', busy = false) => { const box = $('#upd'); if (busy && box.dataset.busy) { box.querySelector('span').textContent = text; return; } box.innerHTML = text ? isleHtml(text, buttons, false) : ''; if (busy) box.dataset.busy = 1; else { delete box.dataset.busy; updGone = text ? isle(box.firstChild, { shut: updLater }) : null; } };
+const updLater = () => { cfg.updLater = Date.now() + DAY; keep(); };
+const updBtn = (k, name, cls) => `<button class="btn ${cls}" data-a="upd:${k}">${name}</button>`;
+const updOffer = () => { const n = cfg.updNew; if (n && !updBusy) updShow(t.upd.out + short(n.v), updBtn('later', t.upd.later, 'quiet') + (n.own ? updBtn('go', t.upd.go, 'solid') : updBtn('page', t.upd.get, 'solid'))); };
+async function updCheck(asked) {
+  if (updBusy) return;
+  if (!asked) { if (!cfg.upd || DEV) return; if (cfg.updNew && !newer(cfg.updNew.v, VERSION)) { cfg.updNew = null; keep(); } if (cfg.updNew && Date.now() > (cfg.updLater || 0)) updOffer(); if (Date.now() < Math.max(cfg.updAt || 0, updTry)) return; }
+  try {
+    const r = await win('update', { op: 'check' }); if (!r) return; cfg.updAt = Date.now() + DAY; cfg.updNew = r.newer ? { v: r.version, own: r.installed } : null; keep();
+    if (r.newer) { if (asked || Date.now() > (cfg.updLater || 0)) updOffer(); } else { updShow(''); if (asked) say(t.upd.last + VERSION); }
+  } catch (e) { console.error(e); updTry = Date.now() + 36e5; if (asked) say(t.upd.off); }
+}
+async function updGo() {
+  if (updBusy) return; updBusy = true; const v = cfg.updNew?.v; let h;
+  try {
+    updShow(t.upd.load, '', true); h = setInterval(async () => { const n = await win('update', { op: 'progress' }).catch(() => 0); if (h) updShow(t.upd.load + ' ' + n + ' %', '', true); }, 300);
+    await win('update', { op: 'load' }); clearInterval(h); h = null;
+    // Установщик уже здесь и проверен. Теперь можно спросить о несохранённом и закрыться.
+    updShow(''); await finish(); if (!await safe()) { updBusy = false; return updOffer(); }
+    updShow(t.upd.start, '', true); cfg.updTry = v; cfg.reopen = doc?.path && !layered ? { p: doc.path, at: Date.now() } : null; keep(); await win('update', { op: 'apply' });
+  } catch (e) { console.error(e); clearInterval(h); h = null; updBusy = false; cfg.updTry = cfg.reopen = null; keep(); updShow(t.upd.fail, updBtn('later', t.upd.later, 'quiet') + updBtn('page', t.upd.get, 'quiet') + updBtn('go', t.upd.again, 'solid')); }
+}
+/** Первый запуск после обновления: сказать, что получилось, и вернуть открытый документ. */
+function updDone() {
+  const v = cfg.updTry, d = cfg.reopen; if (!v) return null; cfg.updTry = cfg.reopen = null; const ok = !newer(v, VERSION); if (ok) cfg.updNew = null; keep(); say(ok ? t.upd.done + VERSION : t.upd.fail);
+  return d && Date.now() - d.at < 6e5 ? d.p : null;
+}
 /* ---------- запуск ---------- */
 async function dropped(list, x = 0, y = 0) {
   const pics = list.filter(p => /\.(png|jpe?g|webp|bmp)$/i.test(p)), at = doc && under({ clientX: x / devicePixelRatio, clientY: y / devicePixelRatio });
@@ -1497,6 +1537,8 @@ window.__app = { get solid() { return S3; }, open, api, wire, goTo: i => goTo(i)
   if (TI) window.__TAURI__?.event.listen('app', ({ payload: p }) => { if (p.moved) { wall.at = p.moved; wallMove(); } if (p.close) quit(); if (p.drop) dropped(p.drop, p.x, p.y); });
   appIcon(); win('ready'); // сразу: скрытое окно не рисует кадры, ждать их здесь нельзя
   const r = await win('startup').catch(() => null);
-  if (r?.id) shown(r); else if (r?.error) broken(r.error, r.path);
+  const again = updDone();
+  if (r?.id) shown(r); else if (r?.error) broken(r.error, r.path); else if (again) open(again);
+  setTimeout(updCheck, 3000); setInterval(updCheck, 36e5);
 })();
 }

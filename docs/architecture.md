@@ -50,3 +50,7 @@ If Word saved the places of page breaks in the document (`lastRenderedPageBreak`
 ## Export to Word
 
 `Engine::raw` returns a page in parts (characters, lines, fills, pictures); `src/docx.rs` assembles paragraphs, tables and headers and footers from them and writes DOCX. The core is locked for one page at a time. Progress is kept by `src/progress.rs`.
+
+## Updates
+
+`src/update.rs` asks `api.github.com` for the latest release (WinHTTP, no extra libraries), downloads `Space-pdf-Setup.exe` into `%LOCALAPPDATA%\Space-pdf-update`, compares its size and SHA-256 with the `digest` GitHub gives, and starts it with `/S /UPDATE`. In that mode `setup.nsi` waits until every window is closed (it asks them to close, never kills them), replaces the files and opens the program. The new version deletes the folder. The notice itself is in `ui/app.js`, the update section. Only the installed copy updates itself.

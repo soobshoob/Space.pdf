@@ -17,6 +17,7 @@ pub mod solid;
 pub mod wall;
 pub mod word;
 mod pdfium;
+pub mod update;
 
 /// Язык интерфейса. От него зависят названия месяцев и дробный знак на страницах, которые программа рисует сама.
 static EN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

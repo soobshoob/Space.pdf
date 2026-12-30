@@ -1,6 +1,7 @@
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
+!include FileFunc.nsh
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PDFEditorApp"
 Name "Space.pdf"
 OutFile "dist\Space-pdf-Setup.exe"
@@ -18,6 +19,39 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_LANGUAGE "English"
 LangString NOWV ${LANG_UKRAINIAN} "Для роботи потрібен Microsoft Edge WebView2 Runtime. У Windows 11 він уже є. Відкрити сторінку завантаження Microsoft?"
 LangString NOWV ${LANG_ENGLISH} "The app needs Microsoft Edge WebView2 Runtime. Windows 11 already has it. Open the Microsoft download page?"
+Var UPD
+; Обновление из самой программы (/S /UPDATE): подождать, пока закроются все окна, поставить версию и открыть программу снова.
+; Окна просим закрыться, а не обрываем: в них могут быть несохранённые документы.
+Function .onInit
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${If} ${Errors}
+    Return
+  ${EndIf}
+  StrCpy $UPD 1
+  ${IfNot} ${FileExists} "$INSTDIR\space-pdf.exe"
+    Return
+  ${EndIf}
+  StrCpy $R2 0
+  ${Do}
+    Sleep 500
+    ClearErrors
+    FileOpen $R3 "$INSTDIR\space-pdf.exe" a
+    ${IfNot} ${Errors}
+      FileClose $R3
+      Return
+    ${EndIf}
+    IntOp $R2 $R2 + 1
+    ${If} $R2 == 6
+      nsExec::Exec 'taskkill /im space-pdf.exe'
+      Pop $R4
+    ${EndIf}
+  ${LoopUntil} $R2 >= 240
+  ; Человек оставил окно открытым: ничего не меняем.
+  Exec '"$INSTDIR\space-pdf.exe"'
+  Quit
+FunctionEnd
 Section
   SetOutPath "$INSTDIR"
   File "dist\Space-pdf\space-pdf.exe"
@@ -63,7 +97,7 @@ Section
   RMDir "$1"
   Delete "$SMPROGRAMS\PDF Editor.lnk"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Space.pdf"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.22.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.23.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\space-pdf.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
@@ -75,6 +109,9 @@ Section
     ExecShell "open" "https://developer.microsoft.com/microsoft-edge/webview2/"
   ${EndIf}
   System::Call 'shell32::SHChangeNotify(i 0x8000000, i 0, p 0, p 0)'
+  ${If} $UPD == 1
+    Exec '"$INSTDIR\space-pdf.exe"'
+  ${EndIf}
 SectionEnd
 Section "Uninstall"
   DeleteRegValue HKCU "Software\Classes\.docx\OpenWithProgids" "PDFEditorApp.view"
@@ -94,6 +131,7 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR\licenses"
   RMDir "$INSTDIR"
+  RMDir /r "$LOCALAPPDATA\Space-pdf-update"
   DeleteRegKey HKCU "Software\Classes\PDFEditorApp.pdf"
   DeleteRegKey HKCU "Software\Classes\Applications\space-pdf.exe"
   DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFEditorApp.pdf"

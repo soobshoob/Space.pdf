@@ -62,6 +62,8 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
             #[cfg(windows)] { if a["ask"].as_bool() == Some(true) { deflt::offer()?; } return Ok(json!(deflt::is())); }
             #[cfg(not(windows))] Ok(json!(false))
         }
+        // Обновление: «apply» запускает установщик, окно закрывается следом.
+        "update" => { let r = pdfcore::update::run(&text("op"))?; if a["op"].as_str() == Some("apply") { ok(win.destroy())?; } Ok(r) }
         "icon" => { #[cfg(windows)] badge::set(win.hwnd().map_err(|e| e.to_string())?.0 as isize, a["mono"].as_bool() == Some(true)); Ok(Value::Null) }
         "url" => {
             let u = text("url");
@@ -153,6 +155,7 @@ fn main() {
                 // без этого WebView2 не отдаёт странице щипок на тачпаде; само увеличение делает интерфейс
                 .zoom_hotkeys_enabled(true)
                 .build()?;
+            #[cfg(windows)] if !dev { std::thread::spawn(pdfcore::update::clean); }
             // Список шрифтов готовится заранее, чтобы первый документ Word открылся сразу.
             std::thread::spawn(pdfcore::paint::warm);
             // Даже если интерфейс не ответит, окно не останется невидимым.
