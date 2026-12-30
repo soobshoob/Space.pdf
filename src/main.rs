@@ -29,7 +29,7 @@ fn native(win: &WebviewWindow, cmd: &str, a: &Value) -> Result<Value, String> {
         "ready" => { ok(win.show())?; ok(win.set_focus()) }
         "drag" => ok(win.start_dragging()),
         "min" => ok(win.minimize()),
-        "place" => win.outer_position().map(|p| json!([p.x, p.y])).map_err(|e| e.to_string()),
+        "place" => win.inner_position().map(|p| json!([p.x, p.y])).map_err(|e| e.to_string()),
         "max" => ok(if win.is_maximized().unwrap_or(false) { win.unmaximize() } else { win.maximize() }),
         "full" => ok(win.set_fullscreen(a["on"].as_bool().unwrap_or(!win.is_fullscreen().unwrap_or(false)))),
         "title" => ok(win.set_title(&text("text"))),
@@ -165,7 +165,8 @@ fn main() {
         })
         .on_window_event(|win, e| match e {
             WindowEvent::CloseRequested { api, .. } => { api.prevent_close(); let _ = win.emit("app", json!({ "close": true })); }
-            WindowEvent::Moved(p) => { let _ = win.emit("app", json!({ "moved": [p.x, p.y] })); }
+            // Стекло привязано к месту самой страницы на экране. Moved сообщает угол окна вместе с невидимой рамкой Windows, а она шире на 8 точек (больше при увеличенном масштабе).
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => if let Ok(p) = win.inner_position() { let _ = win.emit("app", json!({ "moved": [p.x, p.y] })); },
             WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) => { let _ = win.emit("app", json!({ "drop": paths, "x": position.x, "y": position.y })); }
             _ => {}
         })
