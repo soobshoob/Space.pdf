@@ -53,7 +53,7 @@ If Word saved the places of page breaks in the document (`lastRenderedPageBreak`
 
 ## Updates
 
-`src/update.rs` asks `api.github.com` for the latest release (WinHTTP, no extra libraries), downloads `Space-pdf-Setup.exe` into `%LOCALAPPDATA%\Space-pdf-update`, compares its size and SHA-256 with the `digest` GitHub gives, and starts it with `/S /UPDATE`. In that mode `setup.nsi` waits until every window is closed (it asks them to close, never kills them), replaces the files and opens the program. The new version deletes the folder. The notice itself is in `ui/app.js`, the update section. Only the installed copy updates itself.
+`src/update.rs` reads `update.json` from the latest release and, if that fails, asks `api.github.com`, which allows only 60 requests per hour from one IP address (WinHTTP, no extra libraries). The release workflow writes `update.json` in the form of the API's answer. If no answer comes at all, the request is repeated once after a second. Then the program downloads `Space-pdf-Setup.exe` into `%LOCALAPPDATA%\Space-pdf-update`, compares its size and SHA-256 with that answer, and starts it with `/S /UPDATE`. In that mode `setup.nsi` waits until every window is closed (it asks them to close, never kills them), replaces the files and opens the program. The new version deletes the folder. The notice itself is in `ui/app.js`, the update section. Only the installed copy updates itself.
 
 ## Tour
 

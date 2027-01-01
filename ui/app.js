@@ -21,7 +21,7 @@ const keep = () => store.set('cfg', cfg);
 cfg.tour ??= store.get('cfg', null) || store.get('recent', null) ? 1 : 0;
 let t = T[cfg.lang];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const VERSION = '0.23';
+const VERSION = '0.24';
 /** Знак и имя программы. Рисунок знака делает gen/logo.py. */
 /** Сборка для проб: свои данные, метка в окне, без назначения программой по умолчанию. */
 const DEV = !!window.SPACE_DEV, NAME = DEV ? 'Space.pdf Dev' : 'Space.pdf';
@@ -1506,13 +1506,15 @@ const updShow = (text, buttons = '', busy = false) => { const box = $('#upd'); i
 const updLater = () => { cfg.updLater = Date.now() + DAY; keep(); };
 const updBtn = (k, name, cls) => `<button class="btn ${cls}" data-a="upd:${k}">${name}</button>`;
 const updOffer = () => { const n = cfg.updNew; if (n && !updBusy) updShow(t.upd.out + short(n.v), updBtn('later', t.upd.later, 'quiet') + (n.own ? updBtn('go', t.upd.go, 'solid') : updBtn('page', t.upd.get, 'solid'))); };
+/** Причина словами: кто проверяет сам, тому важно, ждать или чинить сеть. */
+const updWhy = e => /^HTTP (403|429)$/.test(e) ? t.upd.wait : t.upd.off + ': ' + (e === 'release' || e === 'size' ? t.upd.odd : e);
 async function updCheck(asked) {
   if (updBusy) return;
   if (!asked) { if (!cfg.upd || DEV) return; if (cfg.updNew && !newer(cfg.updNew.v, VERSION)) { cfg.updNew = null; keep(); } if (cfg.updNew && Date.now() > (cfg.updLater || 0)) updOffer(); if (Date.now() < Math.max(cfg.updAt || 0, updTry)) return; }
   try {
     const r = await win('update', { op: 'check' }); if (!r) return; cfg.updAt = Date.now() + DAY; cfg.updNew = r.newer ? { v: r.version, own: r.installed } : null; keep();
     if (r.newer) { if (asked || Date.now() > (cfg.updLater || 0)) updOffer(); } else { updShow(''); if (asked) say(t.upd.last + VERSION); }
-  } catch (e) { console.error(e); updTry = Date.now() + 36e5; if (asked) say(t.upd.off); }
+  } catch (e) { console.error(e); updTry = Date.now() + 36e5; if (asked) say(updWhy(String(e))); }
 }
 async function updGo() {
   if (updBusy) return; updBusy = true; const v = cfg.updNew?.v; let h;

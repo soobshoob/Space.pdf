@@ -3,7 +3,12 @@
 use serde_json::{json, Value};
 
 pub const NOW: &str = env!("CARGO_PKG_VERSION");
+#[cfg(windows)]
 const API: &str = "https://api.github.com/repos/soobshoob/Space.pdf/releases/latest";
+/// Те же сведения файлом в самом релизе: у этого адреса нет лимита запросов в час, а у API он общий на весь IP-адрес.
+#[cfg(windows)]
+const NOTE: &str = "https://github.com/soobshoob/Space.pdf/releases/latest/download/update.json";
+#[cfg(any(windows, test))]
 const FROM: &str = "https://github.com/soobshoob/Space.pdf/releases/download/";
 const FILE: &str = "Space-pdf-Setup.exe";
 const LIMIT: u64 = 200 << 20;
@@ -65,10 +70,24 @@ mod win {
             }
         }
     }
-    pub fn latest(api: &str, from: &str) -> Result<Release, String> {
-        let mut b = Vec::new(); get(api, 4 << 20, |p| { b.extend_from_slice(p); Ok(()) })?;
-        read(&serde_json::from_slice(&b).map_err(|e| e.to_string())?, from).ok_or_else(|| "release".into())
+    fn ask(place: &str, from: &str) -> Result<Release, String> {
+        let mut b = Vec::new(); get(place, 4 << 20, |p| { b.extend_from_slice(p); Ok(()) })?;
+        serde_json::from_slice(&b).ok().and_then(|v| read(&v, from)).ok_or_else(|| "release".into())
     }
+    /// Спрашивает адреса по очереди. Если ответа не было совсем, повторяет один раз: сеть могла только что проснуться.
+    /// Код ошибки HTTP и непонятное содержимое тоже ответ, тогда сразу следующий адрес.
+    fn first_of(places: &[&str], from: &str) -> Result<Release, String> {
+        let mut why = String::from("url");
+        for p in places {
+            for again in [true, false] {
+                match ask(p, from) { Ok(r) => return Ok(r), Err(e) => why = e }
+                if !again || why.starts_with("HTTP ") || why == "release" || why == "size" { break }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        }
+        Err(why)
+    }
+    pub fn latest() -> Result<Release, String> { first_of(&[NOTE, API], FROM) }
     fn sha(f: &mut File) -> Result<String, String> {
         unsafe {
             let mut k = BCRYPT_HASH_HANDLE::default(); BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &mut k, None, None, 0).ok().map_err(|e| e.to_string())?;
@@ -113,8 +132,8 @@ mod win {
     }
     pub fn run(op: &str) -> Result<Value, String> {
         match op {
-            "check" => { let r = latest(API, FROM)?; Ok(json!({ "newer": newer(&r.version, NOW), "version": r.version, "installed": installed() })) }
-            "load" => { if !installed() { return Err("portable".into()) } let r = latest(API, FROM)?; if !newer(&r.version, NOW) { return Err("old".into()) } load(&r, &dir().ok_or("dir")?)?; Ok(json!({ "version": r.version })) }
+            "check" => { let r = latest()?; Ok(json!({ "newer": newer(&r.version, NOW), "version": r.version, "installed": installed() })) }
+            "load" => { if !installed() { return Err("portable".into()) } let r = latest()?; if !newer(&r.version, NOW) { return Err("old".into()) } load(&r, &dir().ok_or("dir")?)?; Ok(json!({ "version": r.version })) }
             "progress" => Ok(json!((GOT.load(Relaxed) / 1000).min(100))),
             "apply" => apply().map(|_| Value::Null),
             _ => Err("op".into()),
@@ -132,11 +151,44 @@ mod win {
             let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&f).unwrap();
             let t = std::thread::spawn(clean); std::thread::sleep(std::time::Duration::from_secs(4)); assert!(f.exists(), "held"); drop(held); t.join().unwrap(); assert!(!d.exists(), "left behind");
         }
+        /// Свой сервер: сколько раз спросили каждый адрес и что взяли в итоге.
+        #[test]
+        fn asks_in_turn() {
+            use std::sync::Arc;
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let base = format!("http://{}", l.local_addr().unwrap());
+            let good = json!({ "tag_name": "v9.9.9", "assets": [{ "name": FILE, "size": 3, "digest": format!("sha256:{}", "a".repeat(64)), "browser_download_url": format!("{base}/x") }] }).to_string();
+            let seen = Arc::new(Mutex::new(Vec::<String>::new())); let log = seen.clone();
+            std::thread::spawn(move || for mut c in l.incoming().flatten() {
+                let mut b = [0u8; 4096]; let n = c.read(&mut b).unwrap_or(0); let q = String::from_utf8_lossy(&b[..n]).split(' ').nth(1).unwrap_or("").to_string(); log.lock().unwrap().push(q.clone());
+                let (code, body) = match q.as_str() { "/good" => ("200 OK", good.as_str()), "/odd" => ("200 OK", "<html>"), "/foreign" => ("200 OK", r#"{"tag_name":"v9.9.9","assets":[]}"#), "/busy" => ("403 Forbidden", ""), _ => ("404 Not Found", "") };
+                let _ = c.write_all(format!("HTTP/1.1 {code}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+            });
+            let at = |p: &str| format!("{base}{p}"); let run = |l: &[String]| { seen.lock().unwrap().clear(); let t = std::time::Instant::now(); let r = first_of(&l.iter().map(|s| s.as_str()).collect::<Vec<_>>(), &base); (r.map(|r| r.version), seen.lock().unwrap().clone(), t.elapsed().as_millis()) };
+            let dead = "http://127.0.0.1:1/x".to_string();
+            assert_eq!(run(&[at("/good"), at("/busy")]).1, ["/good"], "the second place is not needed");
+            for p in ["/none", "/busy", "/odd", "/foreign"] { let (r, s, _) = run(&[at(p), at("/good")]); assert_eq!((r, s), (Ok("9.9.9".into()), vec![p.to_string(), "/good".into()]), "no second question after an answer") }
+            let (r, s, ms) = run(&[dead.clone(), at("/good")]); assert_eq!((r, s), (Ok("9.9.9".into()), vec!["/good".to_string()])); assert!(ms >= 1000, "no answer: once more after a second, {ms} ms");
+            assert_eq!(run(&[at("/none"), at("/busy")]).0, Err("HTTP 403".into()));
+            let (r, _, ms) = run(&[dead]); assert!(!r.as_ref().unwrap_err().starts_with("HTTP") && !r.unwrap_err().is_empty()); assert!(ms >= 1000);
+        }
+        /// Настоящий GitHub: найти релиз, скачать установщик, сверить размер и сумму. 403 и 429 от API не ошибка: адрес общий, лимит мог кончиться.
+        #[test]
+        fn real_github() {
+            if std::env::var("SPACE_GITHUB").is_err() { return }
+            let (note, api) = (ask(NOTE, FROM), ask(API, FROM)); println!("update.json: {note:?}\nAPI: {api:?}");
+            // В релизах до 0.24 файла update.json нет.
+            assert!(note.is_ok() || note == Err("HTTP 404".into()), "{note:?}");
+            let busy = [Err("HTTP 403".into()), Err("HTTP 429".into())].contains(&api); assert!(api.is_ok() || busy, "{api:?}");
+            if let (Ok(a), Ok(b)) = (&note, &api) { assert_eq!(a, b, "the file and the API must agree") }
+            if note.is_err() && busy { println!("nothing to download: the API limit is used up"); return }
+            let r = latest().unwrap(); let d = std::env::temp_dir().join("space-pdf-real"); load(&r, &d).unwrap();
+            println!("{}: {} bytes, sum is right", r.version, std::fs::metadata(d.join(FILE)).unwrap().len()); *READY.lock().unwrap() = None; let _ = std::fs::remove_dir_all(&d);
+        }
         /// Настоящая загрузка с местного сервера: SPACE_TEST=http://127.0.0.1:порт
         #[test]
         fn loads() {
             let Ok(base) = std::env::var("SPACE_TEST") else { return };
-            let r = latest(&format!("{base}/latest"), &base).unwrap(); let d = std::env::temp_dir().join("upd-test");
+            let r = ask(&format!("{base}/latest"), &base).unwrap(); let d = std::env::temp_dir().join("upd-test");
             load(&r, &d).unwrap(); assert!(d.join(FILE).exists()); assert!(std::fs::remove_file(d.join(FILE)).is_err(), "held");
             if std::env::var("SPACE_APPLY").is_ok() { apply().unwrap(); return }
             assert_eq!(load(&Release { sha: "0".repeat(64), ..r.clone() }, &d), Err("sum".into())); assert!(!d.exists(), "bad file must go");

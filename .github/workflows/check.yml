@@ -1,0 +1,18 @@
+# Checks the updater on real Windows with the real GitHub: finds the release, downloads its installer, compares size and sum. Publishes nothing.
+name: Check
+on:
+  workflow_dispatch:
+  push:
+    paths: [src/update.rs, .github/workflows/check.yml]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Updater
+        env:
+          SPACE_GITHUB: 1
+        run: cargo test --locked --no-default-features --lib update -- --nocapture --test-threads=1

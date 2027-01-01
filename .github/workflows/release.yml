@@ -48,7 +48,12 @@ jobs:
           done
           makensis -V2 setup.nsi
           (cd dist && zip -qr "../Space.pdf-${{ steps.v.outputs.version }}-portable.zip" Space-pdf)
-          ls -la dist "$out" "$out/licenses" ./*.zip
+          # What the program needs to know about the release, in the form of GitHub's own answer: see src/update.rs.
+          v='${{ steps.v.outputs.version }}'; f=dist/Space-pdf-Setup.exe; n=$(basename "$f")
+          jq -n --arg v "$v" --arg n "$n" --argjson size "$(stat -c %s "$f")" --arg sum "$(sha256sum "$f" | cut -d' ' -f1)" \
+            '{tag_name: "v\($v)", assets: [{name: $n, size: $size, digest: "sha256:\($sum)", browser_download_url: "https://github.com/soobshoob/Space.pdf/releases/download/v\($v)/\($n)"}]}' > update.json
+          cat update.json; sha256sum "$f"
+          ls -la dist "$out" "$out/licenses" ./*.zip update.json
           test "$(stat -c %s dist/Space-pdf-Setup.exe)" -gt 3000000
       - name: Publish
         if: inputs.publish
@@ -56,4 +61,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v='${{ steps.v.outputs.version }}'
-          gh release create "v$v" dist/Space-pdf-Setup.exe "Space.pdf-$v-portable.zip" --target "$GITHUB_SHA" --title "Space.pdf $v" --notes "Installer: Space-pdf-Setup.exe. No administrator rights needed; Windows may warn about an unknown publisher because the file is not signed. Portable: unpack the zip and run space-pdf.exe. Terms: LICENSE.md, LICENSE.uk.md."
+          gh release create "v$v" dist/Space-pdf-Setup.exe "Space.pdf-$v-portable.zip" update.json --target "$GITHUB_SHA" --title "Space.pdf $v" --notes "Installer: Space-pdf-Setup.exe. No administrator rights needed; Windows may warn about an unknown publisher because the file is not signed. Portable: unpack the zip and run space-pdf.exe. Terms: LICENSE.md, LICENSE.uk.md."
